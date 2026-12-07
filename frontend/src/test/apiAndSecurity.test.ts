@@ -93,6 +93,24 @@ describe('CodeForge API, Security RBAC & Judge Engine Suite', () => {
   });
 
   // ==================== F2, F7, F12, F19: COURSES, PROGRESS & SEQUENTIAL LOCK ====================
+  it('updates a chapter and preserves its lessons for an authorized editor (F10)', async () => {
+    const author = await apiClient.login('author@bkcode.vn', 'Author@123');
+    setStoredToken(author.accessToken);
+    const input = { courseId: 'c-dsa-draft', title: 'Tìm kiếm và bảng băm', orderIndex: 2 };
+    await expect(apiClient.updateChapter('ch-dsa-1', input)).rejects.toMatchObject({ status: 403 });
+
+    const admin = await apiClient.login('admin@bkcode.vn', 'Admin@123');
+    setStoredToken(admin.accessToken);
+    const before = await apiClient.getManageCourseDetail(input.courseId);
+    await apiClient.updateChapter('ch-dsa-1', input);
+    const after = await apiClient.getManageCourseDetail(input.courseId);
+    expect(after.chapters[0]).toMatchObject({
+      id: 'ch-dsa-1',
+      ...input,
+      lessons: before.chapters[0].lessons,
+    });
+  });
+
   describe('F2, F7, F12, F19: Courses, Draft Visibility, Sequential Unlock & Enrollment', () => {
     it('hides Draft courses from anonymous users and Learners', async () => {
       const publicCourses = await apiClient.getCourses();

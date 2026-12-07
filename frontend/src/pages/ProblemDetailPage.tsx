@@ -47,7 +47,7 @@ import {
   VerdictBadge,
 } from '@/components/ui/primitives';
 import { formatDateTime } from '@/lib/utils';
-import type { ProgrammingLanguage, RunCodeResponse } from '@/types/api';
+import type { ProgrammingLanguage } from '@/types/api';
 
 const LANG_OPTIONS: Array<{ value: ProgrammingLanguage; label: string; monaco: string }> = [
   { value: 'cpp', label: 'C++ 14 (GCC 14)', monaco: 'cpp' },
@@ -60,6 +60,10 @@ export function ProblemDetailPage() {
   const [searchParams] = useSearchParams();
   const lessonParam = searchParams.get('lesson');
 
+  return <ProblemWorkspace key={JSON.stringify([code, lessonParam])} code={code} lessonParam={lessonParam} />;
+}
+
+function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: string | null }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -70,7 +74,6 @@ export function ProblemDetailPage() {
   const [sourceCode, setSourceCode] = useState<string>(STARTER_CODE.cpp);
   const [customInput, setCustomInput] = useState<string>('');
   const [consoleTab, setConsoleTab] = useState<'run' | 'verdict'>('run');
-  const [runResult, setRunResult] = useState<RunCodeResponse | null>(null);
   const [activeSubmissionId, setActiveSubmissionId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editorExpanded, setEditorExpanded] = useState<boolean>(false);
@@ -85,17 +88,9 @@ export function ProblemDetailPage() {
     enabled: Boolean(code),
   });
 
-  // Reset per-problem UI tabs when switching problems
-  useEffect(() => {
-    setLeftTab('statement');
-    setAiHintMarkdown(null);
-  }, [code]);
-
   // Load saved code draft per problem + language
   useEffect(() => {
     if (!code) return;
-    setActiveSubmissionId(null);
-    setRunResult(null);
     const draftKey = `codeforge_draft_${code.toUpperCase()}_${language}`;
     const saved = localStorage.getItem(draftKey);
     if (saved !== null) {
@@ -114,11 +109,10 @@ export function ProblemDetailPage() {
   }, [code, language]);
 
   // Populate first sample test into Run input
+  const sampleInput = problem?.sampleTestCases?.[0]?.input ?? '';
   useEffect(() => {
-    if (problem?.sampleTestCases?.length) {
-      setCustomInput(problem.sampleTestCases[0].input);
-    }
-  }, [problem?.id]);
+    setCustomInput(sampleInput);
+  }, [sampleInput]);
 
   const handleCodeChange = (val?: string) => {
     const next = val ?? '';
@@ -129,13 +123,18 @@ export function ProblemDetailPage() {
   };
 
   // Poll submission every 1 second until Status === 'Done' (F6)
-  const { data: submissionDetail } = useQuery({
+  const {
+    data: submissionDetail,
+    error: submissionError,
+    isFetching: isFetchingSubmission,
+    refetch: refreshSubmission,
+  } = useQuery({
     queryKey: ['submission', activeSubmissionId],
     queryFn: () => apiClient.getSubmissionById(activeSubmissionId!),
     enabled: Boolean(activeSubmissionId),
     refetchInterval: (query) => {
-      const st = query.state.data?.status;
-      return st && st !== 'Done' ? 1000 : false;
+      const { data, status } = query.state;
+      return status === 'success' && data?.status !== 'Done' ? 1000 : false;
     },
   });
 
@@ -211,19 +210,16 @@ export function ProblemDetailPage() {
   });
 
   const runMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (input: string) =>
       apiClient.runCode({
         language,
         sourceCode,
-        input: customInput,
+        input,
         problemCode: problem?.code,
       }),
     onMutate: () => {
       setActionError(null);
       setConsoleTab('run');
-    },
-    onSuccess: (res) => {
-      setRunResult(res);
     },
     onError: (err) => {
       setActionError(err instanceof Error ? err.message : 'Lỗi khi chạy thử code.');
@@ -231,9 +227,9 @@ export function ProblemDetailPage() {
   });
 
   const submitMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (problemId: string) =>
       apiClient.createSubmission({
-        problemId: problem!.id,
+        problemId,
         language,
         sourceCode,
       }),
@@ -259,18 +255,27 @@ export function ProblemDetailPage() {
     return true;
   };
 
-  // Keyboard shortcuts: Ctrl+Enter = Run, Ctrl+Shift+Enter = Submit
+  const isJudging =
+    submitMutation.isPending ||
+    (Boolean(activeSubmissionId) && !submissionError && submissionDetail?.status !== 'Done');
+  const actionsBusy = runMutation.isPending || isJudging || isFetchingSubmission;
+
+  const handleRun = () => {
+    if (problem && !actionsBusy && ensureLoggedIn()) runMutation.mutate(customInput);
+  };
+
+  const handleSubmit = () => {
+    if (problem && !actionsBusy && ensureLoggedIn()) submitMutation.mutate(problem.id);
+  };
+
+  // Keyboard shortcuts use the same guards as the toolbar buttons.
   useEffect(() => {
     if (!problem) return;
     const handler = (e: KeyboardEvent) => {
-      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.repeat) {
         e.preventDefault();
-        if (!ensureLoggedIn()) return;
-        if (e.shiftKey) {
-          if (!submitMutation.isPending) submitMutation.mutate();
-        } else {
-          if (!runMutation.isPending) runMutation.mutate();
-        }
+        if (e.shiftKey) handleSubmit();
+        else handleRun();
       }
     };
     window.addEventListener('keydown', handler);
@@ -296,9 +301,7 @@ export function ProblemDetailPage() {
   }
 
   const monacoLang = LANG_OPTIONS.find((l) => l.value === language)?.monaco ?? 'cpp';
-  const isJudging =
-    submitMutation.isPending ||
-    (Boolean(activeSubmissionId) && submissionDetail?.status !== 'Done');
+  const runResult = runMutation.data;
 
   const ctx = problem.linkedLessonContext;
   const isProblemOrLessonDone =
@@ -680,10 +683,14 @@ export function ProblemDetailPage() {
           <Card className="overflow-hidden border-slate-300 dark:border-slate-800">
             {/* Editor Toolbar */}
             <div className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center gap-2">
                 <Select
                   value={language}
-                  onChange={(e) => setLanguage(e.target.value as ProgrammingLanguage)}
+                  disabled={runMutation.isPending}
+                  onChange={(e) => {
+                    setLanguage(e.target.value as ProgrammingLanguage);
+                    runMutation.reset();
+                  }}
                   className="w-48 h-8 text-xs bg-slate-800 border-slate-700 text-slate-100"
                 >
                   {LANG_OPTIONS.map((opt) => (
@@ -741,10 +748,8 @@ export function ProblemDetailPage() {
                   variant="secondary"
                   size="sm"
                   title="Phím tắt: Ctrl + Enter"
-                  disabled={runMutation.isPending || isJudging}
-                  onClick={() => {
-                    if (ensureLoggedIn()) runMutation.mutate();
-                  }}
+                  disabled={actionsBusy}
+                  onClick={handleRun}
                   className="bg-slate-800 text-slate-100 hover:bg-slate-700"
                 >
                   <Play className="w-3.5 h-3.5 text-emerald-400" />
@@ -755,10 +760,8 @@ export function ProblemDetailPage() {
                   variant="success"
                   size="sm"
                   title="Phím tắt: Ctrl + Shift + Enter"
-                  disabled={isJudging}
-                  onClick={() => {
-                    if (ensureLoggedIn()) submitMutation.mutate();
-                  }}
+                  disabled={actionsBusy}
+                  onClick={handleSubmit}
                 >
                   <Send className="w-3.5 h-3.5" />
                   {isJudging ? 'Đang chấm...' : 'Nộp bài (Submit)'}
@@ -873,19 +876,33 @@ export function ProblemDetailPage() {
                       </div>
                     ) : (
                       <RunOutputDiff
-                        customInput={customInput}
+                        customInput={runMutation.variables ?? ''}
                         runResult={runResult}
                         sampleTestCases={problem.sampleTestCases}
                       />
                     )}
                   </div>
                 </div>
+              ) : submitMutation.isPending ? (
+                <div className="py-8 text-center text-xs text-slate-500" role="status">
+                  Đang gửi bài nộp...
+                </div>
               ) : !activeSubmissionId ? (
                 <div className="py-8 text-center text-xs text-slate-500">
                   Chưa có lượt nộp bài nào trong phiên này. Bấm <b>Nộp bài (Submit)</b> để chấm toàn bộ test ẩn!
                 </div>
+              ) : submissionError ? (
+                <div role="alert" className="space-y-2 text-sm text-rose-700 dark:text-rose-300">
+                  <p>Bài đã được gửi, nhưng chưa lấy được kết quả chấm.</p>
+                  <p className="text-xs">{submissionError.message}</p>
+                  <Button variant="outline" size="sm" disabled={isFetchingSubmission} onClick={() => void refreshSubmission()}>
+                    {isFetchingSubmission ? 'Đang kiểm tra...' : 'Kiểm tra lại kết quả'}
+                  </Button>
+                </div>
               ) : !submissionDetail ? (
-                <div className="py-8 text-center text-xs text-slate-500">Đang gửi bài nộp vào hàng đợi...</div>
+                <div className="py-8 text-center text-xs text-slate-500" role="status">
+                  Đang lấy trạng thái bài nộp...
+                </div>
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">

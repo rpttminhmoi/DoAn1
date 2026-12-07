@@ -29,7 +29,7 @@ export function SubmissionsPage() {
   const [page, setPage] = useState<number>(1);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ['submissions', { onlyMine, userId: user?.id, problemFilter, page }],
     queryFn: () =>
       apiClient.getSubmissions({
@@ -42,8 +42,14 @@ export function SubmissionsPage() {
     refetchInterval: 3000,
   });
 
-  const { data: detail, isLoading: detailLoading } = useQuery({
-    queryKey: ['submission', selectedId],
+  const {
+    data: detail,
+    isLoading: detailLoading,
+    error: detailError,
+    isFetching: isFetchingDetail,
+    refetch: refetchDetail,
+  } = useQuery({
+    queryKey: ['submission', selectedId, user?.id],
     queryFn: () => apiClient.getSubmissionById(selectedId!),
     enabled: Boolean(selectedId),
   });
@@ -130,6 +136,17 @@ export function SubmissionsPage() {
                 <tr>
                   <td colSpan={8} className="px-4 py-12 text-center text-slate-500">
                     Đang tải lịch sử nộp bài...
+                  </td>
+                </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan={8} className="px-4 py-12 text-center">
+                    <p role="alert" className="mb-2 text-sm text-rose-700 dark:text-rose-300">
+                      Không tải được lịch sử nộp bài. {error.message}
+                    </p>
+                    <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+                      Tải lại
+                    </Button>
                   </td>
                 </tr>
               ) : !data || data.items.length === 0 ? (
@@ -219,7 +236,16 @@ export function SubmissionsPage() {
         title={`Chi tiết bài nộp ${detail ? `#${detail.problemCode} — ${detail.userDisplayName}` : ''}`}
         maxWidth="max-w-4xl"
       >
-        {detailLoading || !detail ? (
+        {detailError ? (
+          <div className="py-8 text-center">
+            <p role="alert" className="mb-2 text-sm text-rose-700 dark:text-rose-300">
+              Không tải được chi tiết bài nộp. {detailError.message}
+            </p>
+            <Button variant="outline" size="sm" disabled={isFetchingDetail} onClick={() => void refetchDetail()}>
+              Tải lại
+            </Button>
+          </div>
+        ) : detailLoading || !detail ? (
           <div className="py-12 text-center text-sm text-slate-500">Đang tải chi tiết bài nộp...</div>
         ) : (
           <div className="space-y-4">

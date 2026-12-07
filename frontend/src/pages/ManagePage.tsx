@@ -47,6 +47,7 @@ import type {
   Difficulty,
   ManageProblemDetail,
   ProgrammingLanguage,
+  UpsertChapterInput,
   UpsertCourseInput,
   UpsertLessonInput,
   UpsertProblemInput,
@@ -74,6 +75,7 @@ export function ManagePage() {
 
   // Chapter Form State
   const [newChapterTitle, setNewChapterTitle] = useState('');
+  const [chapterEdit, setChapterEdit] = useState<(UpsertChapterInput & { id: string }) | null>(null);
 
   // Lesson Modal State
   const [lessonModalOpen, setLessonModalOpen] = useState(false);
@@ -152,6 +154,7 @@ export function ManagePage() {
     queryClient.invalidateQueries({ queryKey: ['manage-stats'] });
     queryClient.invalidateQueries({ queryKey: ['courses'] });
     queryClient.invalidateQueries({ queryKey: ['course'] });
+    queryClient.invalidateQueries({ queryKey: ['lesson'] });
     queryClient.invalidateQueries({ queryKey: ['problems'] });
   };
 
@@ -192,14 +195,25 @@ export function ManagePage() {
   });
 
   const addChapterMut = useMutation({
-    mutationFn: () =>
+    mutationFn: (course: NonNullable<typeof selectedCourse>) =>
       apiClient.createChapter({
-        courseId: selectedCourseId!,
+        courseId: course.id,
         title: newChapterTitle.trim(),
-        orderIndex: (selectedCourse?.chapters.length ?? 0) + 1,
+        orderIndex: Math.max(0, ...course.chapters.map((chapter) => chapter.orderIndex)) + 1,
       }),
     onSuccess: () => {
       setNewChapterTitle('');
+      refreshAll();
+    },
+    onError: (err) => setFeedback(err.message),
+  });
+
+  const updateChapterMut = useMutation({
+    mutationFn: ({ id, ...input }: UpsertChapterInput & { id: string }) =>
+      apiClient.updateChapter(id, { ...input, title: input.title.trim() }),
+    onSuccess: () => {
+      setChapterEdit(null);
+      setFeedback('Đã lưu chương.');
       refreshAll();
     },
   });
@@ -556,7 +570,7 @@ export function ManagePage() {
                 <form
                   onSubmit={(e) => {
                     e.preventDefault();
-                    if (newChapterTitle.trim()) addChapterMut.mutate();
+                    if (newChapterTitle.trim() && !addChapterMut.isPending) addChapterMut.mutate(selectedCourse);
                   }}
                   className="flex gap-2"
                 >
@@ -577,11 +591,22 @@ export function ManagePage() {
                       key={ch.id}
                       className="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden"
                     >
-                      <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/60 flex items-center justify-between gap-2">
-                        <span className="font-semibold text-sm text-slate-900 dark:text-white">
+                      <div className="px-4 py-3 bg-slate-50 dark:bg-slate-800/60 flex flex-wrap items-center justify-between gap-2">
+                        <span className="break-words min-w-0 font-semibold text-sm text-slate-900 dark:text-white">
                           {ch.title}
                         </span>
                         <div className="flex items-center gap-1.5">
+                          <Button
+                            variant="ghost"
+                            size="sm"
+                            aria-label={`Sửa chương ${ch.title}`}
+                            onClick={() => {
+                              updateChapterMut.reset();
+                              setChapterEdit({ id: ch.id, courseId: selectedCourse.id, title: ch.title, orderIndex: ch.orderIndex });
+                            }}
+                          >
+                            <Edit3 className="w-3.5 h-3.5" /> Sửa
+                          </Button>
                           <Button
                             variant="outline"
                             size="sm"
@@ -845,6 +870,52 @@ export function ManagePage() {
           </Card>
         </div>
       )}
+
+      <Modal
+        open={Boolean(chapterEdit)}
+        onClose={() => {
+          if (!updateChapterMut.isPending) setChapterEdit(null);
+        }}
+        title="Chỉnh sửa chương"
+        maxWidth="max-w-md"
+      >
+        {chapterEdit && (
+          <form
+            className="space-y-4"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (chapterEdit.title.trim() && !updateChapterMut.isPending) updateChapterMut.mutate(chapterEdit);
+            }}
+          >
+            <label className="block space-y-1 text-sm">
+              <span>Tên chương</span>
+              <Input
+                required
+                value={chapterEdit.title}
+                onChange={(e) => setChapterEdit({ ...chapterEdit, title: e.target.value })}
+              />
+            </label>
+            <label className="block space-y-1 text-sm">
+              <span>Thứ tự</span>
+              <Input
+                required
+                type="number"
+                min={1}
+                value={chapterEdit.orderIndex || ''}
+                onChange={(e) => setChapterEdit({ ...chapterEdit, orderIndex: Number(e.target.value) })}
+              />
+            </label>
+            {updateChapterMut.error && (
+              <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">{updateChapterMut.error.message}</p>
+            )}
+            <div className="flex justify-end">
+              <Button type="submit" disabled={!chapterEdit.title.trim() || updateChapterMut.isPending}>
+                {updateChapterMut.isPending ? 'Đang lưu...' : 'Lưu chương'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </Modal>
 
       {/* ==================== MODAL: COURSE ==================== */}
       <Modal

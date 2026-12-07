@@ -118,6 +118,12 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
     await page.getByRole('button', { name: /Thêm chương/i }).click();
     await expect(page.getByText('Chương 1: Duyệt đồ thị BFS & DFS')).toBeVisible();
 
+    await page.getByRole('button', { name: 'Sửa chương Chương 1: Duyệt đồ thị BFS & DFS' }).click();
+    const chapterDialog = page.getByRole('dialog', { name: 'Chỉnh sửa chương' });
+    await chapterDialog.getByLabel('Tên chương').fill('Chương 1: Tìm kiếm trên đồ thị');
+    await chapterDialog.getByRole('button', { name: 'Lưu chương' }).click();
+    await expect(page.getByText('Chương 1: Tìm kiếm trên đồ thị')).toBeVisible();
+
     await page.getByRole('button', { name: 'Xuất bản ngay' }).click();
     await expect(page.getByText(/Đã xuất bản khóa/i)).toBeVisible();
 

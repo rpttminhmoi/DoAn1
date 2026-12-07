@@ -232,6 +232,8 @@ export function Modal({
   children: React.ReactNode;
   maxWidth?: string;
 }) {
+  const titleId = React.useId();
+
   React.useEffect(() => {
     if (!open) return;
     const handler = (e: KeyboardEvent) => {
@@ -247,13 +249,14 @@ export function Modal({
       <div
         role="dialog"
         aria-modal="true"
+        aria-labelledby={titleId}
         className={cn(
           'w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl max-h-[90vh] flex flex-col',
           maxWidth
         )}
       >
         <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
-          <h3 className="text-base font-semibold text-slate-900 dark:text-white">{title}</h3>
+          <h3 id={titleId} className="text-base font-semibold text-slate-900 dark:text-white">{title}</h3>
           <button
             onClick={onClose}
             aria-label="Đóng hộp thoại"

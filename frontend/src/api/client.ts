@@ -318,6 +318,14 @@ export const apiClient = {
     });
   },
 
+  updateChapter(chapterId: string, input: UpsertChapterInput): Promise<void> {
+    if (isMockMode()) return mockApi.updateChapter(chapterId, input, getStoredToken());
+    return requestJson<void>(`/api/manage/chapters/${encodeURIComponent(chapterId)}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  },
+
   deleteChapter(chapterId: string): Promise<void> {
     if (isMockMode()) return mockApi.deleteChapter(chapterId, getStoredToken());
     return requestJson<void>(`/api/manage/chapters/${encodeURIComponent(chapterId)}`, {

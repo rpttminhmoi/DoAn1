@@ -10,7 +10,7 @@ Hệ thống học lập trình theo lộ trình khóa học (kiểu Codelearn) 
 
 ```powershell
 cd frontend
-npm install
+npm ci
 npm run dev
 ```
 
@@ -20,7 +20,9 @@ Truy cập `http://localhost:5173`. Mặc định ứng dụng bật sẵn **Moc
 
 ```powershell
 cd frontend
-npm test          # 22 bài Unit, Security RBAC & UI Integration Test (Vitest)
-npm run test:e2e  # 4 kịch bản E2E trên trình duyệt Chrome thật (Playwright)
+npm test          # Kiểm thử unit và tích hợp giao diện (Vitest)
+npm run test:e2e  # Kiểm thử các kịch bản demo trên Chrome (Playwright)
 npm run build     # Kiểm tra TypeScript & đóng gói Production
 ```
+
+Xem [hướng dẫn ghép Live API](frontend/README.md#ghép-với-backend-net-của-đức) để cấu hình proxy và đối chiếu Swagger.

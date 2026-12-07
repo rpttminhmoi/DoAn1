@@ -1,9 +1,9 @@
-import { describe, expect, it, beforeEach } from 'vitest';
+import { describe, expect, it, beforeEach, vi } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '@/App';
 import { RunOutputDiff } from '@/components/RunOutputDiff';
-import { setApiMode } from '@/api/client';
+import { apiClient, setApiMode, setStoredToken } from '@/api/client';
 import { resetMockDb } from '@/api/mockEngine';
 
 describe('CodeForge Full UI & Routing Integration Suite', () => {
@@ -65,6 +65,35 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
     await user.click(viewCodeBtns[0]);
     expect(await screen.findByText(/Mã nguồn đã nộp/i)).toBeInTheDocument();
   });
+
+  it('retries the result of an accepted submission without submitting again', async () => {
+    const user = userEvent.setup();
+    const auth = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+    setStoredToken(auth.accessToken);
+    window.history.pushState({}, '', '/problems/SUM2');
+    const submit = vi.spyOn(apiClient, 'createSubmission');
+    const getResult = vi.spyOn(apiClient, 'getSubmissionById').mockRejectedValue(new Error('Mất kết nối'));
+
+    try {
+      render(<App />);
+      await screen.findByTitle('Đăng xuất');
+      await user.click(await screen.findByRole('button', { name: /Nộp bài \(Submit\)/i }));
+      const retry = await screen.findByRole(
+        'button',
+        { name: 'Kiểm tra lại kết quả' },
+        { timeout: 4000 }
+      );
+      expect(screen.getByRole('alert')).toHaveTextContent('Mất kết nối');
+
+      getResult.mockRestore();
+      await user.click(retry);
+      expect(await screen.findByText(/AC · Đúng hoàn toàn/i, {}, { timeout: 4000 })).toBeInTheDocument();
+      expect(submit).toHaveBeenCalledTimes(1);
+    } finally {
+      getResult.mockRestore();
+      submit.mockRestore();
+    }
+  }, 12_000);
 
   it('blocks Learner from accessing /manage route with 403 screen', async () => {
     const user = userEvent.setup();

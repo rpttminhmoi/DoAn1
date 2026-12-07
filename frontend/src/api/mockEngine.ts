@@ -1123,6 +1123,25 @@ export const mockApi = {
     saveDb(db);
   },
 
+  async updateChapter(chapterId: string, input: UpsertChapterInput, token?: string | null): Promise<void> {
+    await delay(140);
+    const db = loadDb();
+    const user = requireManageRole(db, token);
+    const chapter = db.chapters.find((c) => c.id === chapterId);
+    if (!chapter) throw new ApiError(404, 'Không tìm thấy chương');
+    const course = db.courses.find((c) => c.id === chapter.courseId);
+    if (!course) throw new ApiError(404, 'Không tìm thấy khóa học');
+    if (!canEditResource(user, course.ownerId)) throw new ApiError(403, 'Không đủ quyền');
+    if (input.courseId !== course.id) throw new ApiError(400, 'Chương không thuộc khóa học này');
+    const title = input.title.trim();
+    if (!title || !Number.isInteger(input.orderIndex) || input.orderIndex < 1) {
+      throw new ApiError(400, 'Nhập tên chương và thứ tự là số nguyên dương');
+    }
+    chapter.title = title;
+    chapter.orderIndex = input.orderIndex;
+    saveDb(db);
+  },
+
   async deleteChapter(chapterId: string, token?: string | null): Promise<void> {
     await delay(140);
     const db = loadDb();

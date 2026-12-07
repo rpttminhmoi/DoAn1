@@ -113,7 +113,7 @@ export function CourseDetailPage() {
               </div>
             )}
 
-            {user && !course.isEnrolled && (
+            {user && course.isEnrolled === false && (
               <Button
                 variant="outline"
                 className="w-full"
@@ -123,6 +123,12 @@ export function CourseDetailPage() {
                 <UserCheck className="w-4 h-4" />
                 {enrollMutation.isPending ? 'Đang đăng ký...' : 'Đăng ký khóa học'}
               </Button>
+            )}
+
+            {enrollMutation.error && (
+              <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
+                {enrollMutation.error.message}
+              </p>
             )}
 
             {user && course.isEnrolled && !isCourseFinished && (
@@ -136,13 +142,10 @@ export function CourseDetailPage() {
                 <Button
                   className="w-full"
                   size="lg"
-                  onClick={async () => {
+                  onClick={() => {
                     if (!user) {
                       navigate('/login', { state: { from: `/lessons/${nextLesson.id}` } });
                     } else {
-                      if (!course.isEnrolled) {
-                        await enrollMutation.mutateAsync();
-                      }
                       navigate(`/lessons/${nextLesson.id}`);
                     }
                   }}
