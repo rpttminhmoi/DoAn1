@@ -1,0 +1,173 @@
+import JSZip from 'jszip';
+import { expect, test } from '@playwright/test';
+
+test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () => {
+  test('Scenario 1: Seamless Course Flow — Prev/Next Lesson -> Problem Monaco AC -> Advance directly to Next Lesson', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: /Học lập trình từ gốc/i })).toBeVisible();
+
+    // Test Dark / Light mode toggle
+    await page.getByTitle(/Chuyển sang giao diện tối/i).click();
+    await expect(page.locator('html')).toHaveClass(/dark/);
+    await page.getByTitle(/Chuyển sang giao diện sáng/i).click();
+
+    // Login via 1-Click Demo card as Moi (Learner)
+    await page.getByRole('link', { name: 'Đăng nhập' }).click();
+    await page.getByRole('button', { name: /Moi \(Người học\)/i }).click();
+    await expect(page).toHaveURL(/\/courses/);
+
+    // Enter C++ Course -> check active "Đang học" badge on Lesson 2 & lock on Lesson 3
+    await page.getByRole('link', { name: /Tiếp tục học/i }).first().click();
+    await expect(page.getByText(/Mở khóa tuần tự/i)).toBeVisible();
+    await expect(page.getByText('Đang học')).toBeVisible();
+    await expect(page.getByText(/Bài 3: Câu lệnh điều kiện if - else.*mở khóa/i)).toBeVisible();
+
+    // Click "Học tiếp bài đang dở" -> lands on Lesson 2 (/lessons/l-cpp-2)
+    await page.getByRole('button', { name: /Học tiếp bài đang dở/i }).click();
+    await expect(page).toHaveURL(/\/lessons\/l-cpp-2/);
+    await expect(page.getByText('Bài 2/5')).toBeVisible();
+
+    // Test Prev Lesson -> Lesson 1 -> Next Lesson -> back to Lesson 2
+    await page.getByRole('button', { name: 'Bài trước', exact: true }).click();
+    await expect(page).toHaveURL(/\/lessons\/l-cpp-1/);
+    await expect(page.getByText('Bài 1/5')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Bài tiếp theo', exact: true }).click();
+    await expect(page).toHaveURL(/\/lessons\/l-cpp-2/);
+
+    // Open attached problem SUM2 from Lesson 2 -> verify Course Context Bar
+    await page.getByRole('link', { name: /Mở trình soạn code/i }).click();
+    await expect(page).toHaveURL(/\/problems\/SUM2\?lesson=l-cpp-2/);
+    await expect(page.getByRole('link', { name: /Quay về Bài 2/i })).toBeVisible();
+
+    // Wait for offline Monaco Editor to mount in real browser DOM
+    await expect(page.locator('.monaco-editor').first()).toBeVisible();
+
+    // Click Run -> expect sample output 8
+    await page.getByRole('button', { name: /Chạy thử \(Run\)/i }).click();
+    await expect(page.locator('pre').filter({ hasText: '8' }).last()).toBeVisible();
+
+    // Click Submit -> observe polling -> expect AC · Đúng hoàn toàn & Next Lesson CTA!
+    await page.getByRole('button', { name: /Nộp bài \(Submit\)/i }).click();
+    await expect(page.getByText(/AC · Đúng hoàn toàn/i)).toBeVisible({ timeout: 10_000 });
+    await expect(page.getByText(/Chúc mừng! Bạn đã hoàn thành/i)).toBeVisible();
+
+    // Click "Học bài tiếp theo" directly from the Problem AC banner -> lands on newly unlocked Lesson 3!
+    await page.getByRole('link', { name: /Học bài tiếp theo/i }).click();
+    await expect(page).toHaveURL(/\/lessons\/l-cpp-3/);
+    await expect(page.getByText('Bài 3/5')).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Scenario 2: Register Learner -> Admin promotes to Author -> Author creates course, chapter, lesson & publishes', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/register');
+    await page.getByPlaceholder('Nguyễn Văn A').fill('Tác Giả Mới HUST');
+    await page.getByPlaceholder('sinhvien@hust.edu.vn').fill('tacgiamoi@hust.edu.vn');
+    await page.getByPlaceholder('Ít nhất 6 ký tự').fill('Secret123');
+    await page.getByPlaceholder('Nhập lại mật khẩu').fill('Secret123');
+    await page.getByRole('button', { name: 'Đăng ký ngay' }).click();
+    await expect(page).toHaveURL(/\/courses/);
+
+    await page.getByTitle('Đăng xuất').click();
+
+    await page.getByRole('button', { name: /Đức \(Quản trị\)/i }).click();
+    await page.getByRole('link', { name: 'Cấp quyền' }).click();
+    const targetRow = page.locator('tr', { hasText: 'tacgiamoi@hust.edu.vn' });
+    await targetRow.getByRole('button', { name: /Nâng lên Author/i }).click();
+    await expect(page.getByText(/Đã cập nhật vai trò/i)).toBeVisible();
+
+    await page.getByRole('link', { name: 'Quản lý nội dung' }).click();
+    await page.getByRole('button', { name: /Bài tập & Test/i }).click();
+    const sum2Row = page.locator('tr', { hasText: 'SUM2' });
+    await sum2Row.getByRole('button', { name: /Kiểm tra đề/i }).click();
+    await page.getByRole('button', { name: /Chấm đối chiếu toàn bộ Test/i }).click();
+    await expect(page.getByText(/Bộ test hợp lệ!/i)).toBeVisible();
+
+    await page.keyboard.press('Escape');
+    await page.getByTitle('Đăng xuất').click();
+
+    await page.getByPlaceholder('ban@hust.edu.vn').fill('tacgiamoi@hust.edu.vn');
+    await page.getByPlaceholder('••••••••').fill('Secret123');
+    await page.locator('form').getByRole('button', { name: 'Đăng nhập' }).click();
+
+    await page.getByRole('link', { name: 'Quản lý nội dung' }).click();
+    await page.getByRole('button', { name: /Tạo khóa học/i }).click();
+    await page.getByPlaceholder(/Nhập môn Java/i).fill('Thuật toán Đồ thị HUST');
+    await page
+      .getByRole('dialog')
+      .locator('textarea')
+      .fill('Khóa học lý thuyết đồ thị BFS, DFS, Dijkstra cho Đồ án I.');
+    await page.getByRole('button', { name: 'Lưu khóa học' }).click();
+
+    await page.getByPlaceholder(/Tên chương mới/i).fill('Chương 1: Duyệt đồ thị BFS & DFS');
+    await page.getByRole('button', { name: /Thêm chương/i }).click();
+    await expect(page.getByText('Chương 1: Duyệt đồ thị BFS & DFS')).toBeVisible();
+
+    await page.getByRole('button', { name: 'Xuất bản ngay' }).click();
+    await expect(page.getByText(/Đã xuất bản khóa/i)).toBeVisible();
+
+    await page.getByRole('link', { name: 'Khóa học' }).click();
+    await expect(page.getByRole('heading', { name: 'Thuật toán Đồ thị HUST' })).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
+  });
+
+  test('Scenario 3: Author uploads real .zip test archive (1.in/1.out) in Manage Studio', async ({
+    page,
+  }) => {
+    await page.goto('/login');
+    await page.getByRole('button', { name: /Miz \(Tác giả\)/i }).click();
+    await page.getByRole('link', { name: 'Quản lý nội dung' }).click();
+    await page.getByRole('button', { name: /Bài tập & Test/i }).click();
+
+    const zip = new JSZip();
+    zip.file('1.in', '10 15\n');
+    zip.file('1.out', '25\n');
+    zip.file('2.in', '100 200\n');
+    zip.file('2.out', '300\n');
+    zip.file('3.in', '-7 7\n');
+    zip.file('3.out', '0\n');
+    zip.file('4.in', '999999999999 1\n');
+    zip.file('4.out', '1000000000000\n');
+    const buffer = await zip.generateAsync({ type: 'nodebuffer' });
+
+    const fileChooserPromise = page.waitForEvent('filechooser');
+    await page.locator('tr', { hasText: 'SUM2' }).getByRole('button', { name: /Upload \.zip/i }).click();
+    const fileChooser = await fileChooserPromise;
+    await fileChooser.setFiles({
+      name: 'sum2-tests.zip',
+      mimeType: 'application/zip',
+      buffer,
+    });
+
+    await expect(page.getByText(/Đã nhập thành công 4 cặp test/i)).toBeVisible();
+  });
+
+  test('Scenario 4: Mobile responsiveness (375x667) & Submissions privacy lock', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/login');
+    await page.getByRole('button', { name: /Moi \(Người học\)/i }).click();
+    await expect(page).toHaveURL(/\/courses/);
+
+    await page.getByLabel('Mở menu điều hướng').click();
+    await page.getByRole('link', { name: 'Lịch sử nộp' }).click();
+    await expect(page).toHaveURL(/\/submissions/);
+
+    await expect(page.getByText('Đã khóa').first()).toBeVisible();
+    await page.getByRole('button', { name: 'Xem code' }).first().click();
+    await expect(page.getByText(/Mã nguồn đã nộp/i)).toBeVisible();
+  });
+});

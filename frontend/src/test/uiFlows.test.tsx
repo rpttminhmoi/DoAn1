@@ -1,0 +1,109 @@
+import { describe, expect, it, beforeEach } from 'vitest';
+import { render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import App from '@/App';
+import { setApiMode } from '@/api/client';
+import { resetMockDb } from '@/api/mockEngine';
+
+describe('CodeForge Full UI & Routing Integration Suite', () => {
+  beforeEach(() => {
+    localStorage.clear();
+    setApiMode('mock');
+    resetMockDb();
+    window.history.pushState({}, '', '/');
+  });
+
+  it('renders Home page, toggles Dark/Light mode, and lists published courses', async () => {
+    const user = userEvent.setup();
+    render(<App />);
+
+    expect(await screen.findByText(/Học lập trình từ gốc/i)).toBeInTheDocument();
+    expect(await screen.findByText(/C\+\+ Cơ bản & Lập trình thi đấu nhập môn/i)).toBeInTheDocument();
+    // Draft course must not appear on Home
+    expect(screen.queryByText(/Cấu trúc dữ liệu & Giải thuật nâng cao/i)).not.toBeInTheDocument();
+
+    // Toggle Dark mode
+    const themeBtn = screen.getByTitle(/Chuyển sang giao diện tối/i);
+    await user.click(themeBtn);
+    expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+
+  it('completes Learner UI flow: Quick Login -> Problem SUM2 -> Run Code -> View Submissions Lock', async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/login');
+    render(<App />);
+
+    // Quick login as Moi (Learner)
+    const moiBtn = await screen.findByText(/Moi \(Người học\)/i);
+    await user.click(moiBtn);
+
+    // Redirected to /courses; Manage & Admin links must be hidden for Learner
+    expect(await screen.findByRole('heading', { name: /Danh sách khóa học/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Quản lý nội dung/i)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Cấp quyền/i)).not.toBeInTheDocument();
+
+    // Navigate to Problems -> open SUM2
+    await user.click(screen.getAllByText('Bài tập')[0]);
+    const sum2Link = await screen.findByText('SUM2');
+    await user.click(sum2Link);
+
+    expect(await screen.findByText(/Tổng hai số nguyên lớn/i)).toBeInTheDocument();
+
+    // Run code with default sample input (3 5 -> 8)
+    const runBtn = screen.getByRole('button', { name: /Chạy thử \(Run\)/i });
+    await user.click(runBtn);
+    expect(await screen.findByText('8', { exact: false })).toBeInTheDocument();
+
+    // Visit Submissions -> verify own submission has "Xem code" and others show "Đã khóa"
+    await user.click(screen.getAllByText('Lịch sử nộp')[0]);
+    expect(await screen.findByRole('heading', { name: /Lịch sử nộp bài/i })).toBeInTheDocument();
+    const lockBadges = await screen.findAllByText(/Đã khóa/i);
+    expect(lockBadges.length).toBeGreaterThan(0);
+
+    const viewCodeBtns = screen.getAllByRole('button', { name: /Xem code/i });
+    await user.click(viewCodeBtns[0]);
+    expect(await screen.findByText(/Mã nguồn đã nộp/i)).toBeInTheDocument();
+  });
+
+  it('blocks Learner from accessing /manage route with 403 screen', async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/login');
+    render(<App />);
+
+    await user.click(await screen.findByText(/Moi \(Người học\)/i));
+    await screen.findByRole('heading', { name: /Danh sách khóa học/i });
+
+    // Force navigate to /manage by history + remount
+    window.history.pushState({}, '', '/manage');
+    render(<App />);
+    expect(await screen.findByText(/Không có quyền truy cập \(403\)/i)).toBeInTheDocument();
+  });
+
+  it('completes Admin UI flow: Login -> Promote Learner to Author -> Verify Manage Studio', async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/login');
+    render(<App />);
+
+    await user.click(await screen.findByText(/Đức \(Quản trị\)/i));
+    expect(await screen.findByRole('heading', { name: /Danh sách khóa học/i })).toBeInTheDocument();
+
+    // Admin sees both Manage and Role links
+    await user.click(screen.getAllByText('Cấp quyền')[0]);
+    expect(
+      await screen.findByRole('heading', { name: /Quản lý tài khoản & Cấp quyền Author/i })
+    ).toBeInTheDocument();
+
+    const promoteBtns = await screen.findAllByRole('button', { name: /Nâng lên Author/i });
+    await user.click(promoteBtns[0]);
+
+    await waitFor(() => {
+      expect(screen.getByText(/Đã cập nhật vai trò/i)).toBeInTheDocument();
+    });
+
+    // Open Manage Content Studio
+    await user.click(screen.getAllByText('Quản lý nội dung')[0]);
+    expect(await screen.findByRole('heading', { name: /Khu quản lý nội dung/i })).toBeInTheDocument();
+    // Admin sees draft course of Author 2 as well
+    expect(await screen.findByText(/Cấu trúc dữ liệu & Giải thuật nâng cao/i)).toBeInTheDocument();
+  });
+});

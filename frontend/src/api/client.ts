@@ -1,0 +1,376 @@
+/**
+ * Lớp giao tiếp API trung tâm (API Client Layer) hỗ trợ song song 2 chế độ:
+ * 1. Mock Mode (`VITE_USE_MOCK=true`): Chạy độc lập hoàn toàn trên trình duyệt bằng LocalStorage,
+ *    phục vụ phát triển UI, kiểm thử tự động và demo dự phòng khi chưa bật Backend.
+ * 2. Live Mode (`VITE_USE_MOCK=false`): Gửi HTTP request thật kèm JWT Bearer token tới ASP.NET Core API (`/api/*`).
+ */
+import { ApiError, mockApi } from '@/api/mockEngine';
+import type {
+  AuthResponse,
+  CourseDetail,
+  CourseLearnerProgress,
+  CourseSummary,
+  CreateSubmissionRequest,
+  Difficulty,
+  LeaderboardEntry,
+  LessonDetail,
+  ManageProblemDetail,
+  PagedResult,
+  ProblemDetail,
+  ProblemSummary,
+  RunCodeRequest,
+  RunCodeResponse,
+  SubmissionCreatedResponse,
+  SubmissionDetail,
+  SubmissionSummary,
+  UpsertChapterInput,
+  UpsertCourseInput,
+  UpsertLessonInput,
+  UpsertProblemInput,
+  User,
+  UserProfileStats,
+  UserRole,
+  ValidateSolutionRequest,
+  ValidateSolutionResponse,
+} from '@/types/api';
+
+const TOKEN_STORAGE_KEY = 'codeforge_access_token';
+const MODE_STORAGE_KEY = 'codeforge_api_mode';
+
+export function getStoredToken(): string | null {
+  return localStorage.getItem(TOKEN_STORAGE_KEY);
+}
+
+export function setStoredToken(token: string | null): void {
+  if (token) {
+    localStorage.setItem(TOKEN_STORAGE_KEY, token);
+  } else {
+    localStorage.removeItem(TOKEN_STORAGE_KEY);
+  }
+}
+
+export function isMockMode(): boolean {
+  const override = localStorage.getItem(MODE_STORAGE_KEY);
+  if (override === 'mock') return true;
+  if (override === 'live') return false;
+  return import.meta.env.VITE_USE_MOCK !== 'false';
+}
+
+export function setApiMode(mode: 'mock' | 'live'): void {
+  localStorage.setItem(MODE_STORAGE_KEY, mode);
+}
+
+const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
+
+/**
+ * Hàm wrapper quanh Fetch API:
+ * - Tự động đính kèm header `Authorization: Bearer <accessToken>` nếu đã đăng nhập.
+ * - Tự động thiết lập `Content-Type: application/json` (trừ khi gửi `FormData` upload file `.zip`).
+ * - Chuyển đổi phản hồi lỗi chuẩn `ProblemDetails` của ASP.NET Core thành đối tượng `ApiError`.
+ */
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const token = getStoredToken();
+  const headers = new Headers(init?.headers);
+  if (!(init?.body instanceof FormData) && !headers.has('Content-Type')) {
+    headers.set('Content-Type', 'application/json');
+  }
+  if (token) {
+    headers.set('Authorization', `Bearer ${token}`);
+  }
+
+  const res = await fetch(`${API_BASE}${path}`, {
+    ...init,
+    headers,
+  });
+
+  if (res.status === 204) {
+    return undefined as T;
+  }
+
+  const text = await res.text();
+  const data = text ? JSON.parse(text) : null;
+
+  if (!res.ok) {
+    throw new ApiError(
+      res.status,
+      data?.title || `Lỗi HTTP ${res.status}`,
+      data?.detail || data?.message || data?.title || 'Đã xảy ra lỗi khi gọi máy chủ API.',
+      data?.errors
+    );
+  }
+
+  return data as T;
+}
+
+export const apiClient = {
+  register(email: string, password: string, displayName: string): Promise<AuthResponse> {
+    if (isMockMode()) return mockApi.register(email, password, displayName);
+    return requestJson<AuthResponse>('/api/auth/register', {
+      method: 'POST',
+      body: JSON.stringify({ email, password, displayName }),
+    });
+  },
+
+  login(email: string, password: string): Promise<AuthResponse> {
+    if (isMockMode()) return mockApi.login(email, password);
+    return requestJson<AuthResponse>('/api/auth/login', {
+      method: 'POST',
+      body: JSON.stringify({ email, password }),
+    });
+  },
+
+  me(): Promise<User> {
+    if (isMockMode()) return mockApi.me(getStoredToken());
+    return requestJson<User>('/api/auth/me');
+  },
+
+  getCourses(): Promise<CourseSummary[]> {
+    if (isMockMode()) return mockApi.getCourses(getStoredToken());
+    return requestJson<CourseSummary[]>('/api/courses');
+  },
+
+  getCourseBySlug(slug: string): Promise<CourseDetail> {
+    if (isMockMode()) return mockApi.getCourseBySlug(slug, getStoredToken());
+    return requestJson<CourseDetail>(`/api/courses/${encodeURIComponent(slug)}`);
+  },
+
+  getLesson(id: string): Promise<LessonDetail> {
+    if (isMockMode()) return mockApi.getLesson(id, getStoredToken());
+    return requestJson<LessonDetail>(`/api/lessons/${encodeURIComponent(id)}`);
+  },
+
+  completeLesson(id: string): Promise<{ completed: boolean }> {
+    if (isMockMode()) return mockApi.completeLesson(id, getStoredToken());
+    return requestJson<{ completed: boolean }>(`/api/lessons/${encodeURIComponent(id)}/complete`, {
+      method: 'POST',
+    });
+  },
+
+  getProblems(params: {
+    difficulty?: Difficulty | '';
+    tag?: string;
+    status?: 'all' | 'solved' | 'unsolved';
+    search?: string;
+    page?: number;
+    pageSize?: number;
+  }): Promise<PagedResult<ProblemSummary>> {
+    if (isMockMode()) return mockApi.getProblems(params, getStoredToken());
+    const qs = new URLSearchParams();
+    if (params.difficulty) qs.set('difficulty', params.difficulty);
+    if (params.tag) qs.set('tag', params.tag);
+    if (params.status && params.status !== 'all') qs.set('status', params.status);
+    if (params.search) qs.set('search', params.search);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+    return requestJson<PagedResult<ProblemSummary>>(`/api/problems?${qs.toString()}`);
+  },
+
+  getProblemByCode(code: string, lessonId?: string | null): Promise<ProblemDetail> {
+    if (isMockMode()) return mockApi.getProblemByCode(code, getStoredToken(), lessonId);
+    const qs = lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : '';
+    return requestJson<ProblemDetail>(`/api/problems/${encodeURIComponent(code)}${qs}`);
+  },
+
+  runCode(payload: RunCodeRequest): Promise<RunCodeResponse> {
+    if (isMockMode()) return mockApi.runCode(payload, getStoredToken());
+    return requestJson<RunCodeResponse>('/api/run', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  createSubmission(payload: CreateSubmissionRequest): Promise<SubmissionCreatedResponse> {
+    if (isMockMode()) return mockApi.createSubmission(payload, getStoredToken());
+    return requestJson<SubmissionCreatedResponse>('/api/submissions', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  getSubmissionById(id: string): Promise<SubmissionDetail> {
+    if (isMockMode()) return mockApi.getSubmissionById(id, getStoredToken());
+    return requestJson<SubmissionDetail>(`/api/submissions/${encodeURIComponent(id)}`);
+  },
+
+  getSubmissions(params: {
+    problem?: string;
+    onlyMine?: boolean;
+    userId?: string;
+    page?: number;
+    pageSize?: number;
+  }): Promise<PagedResult<SubmissionSummary>> {
+    if (isMockMode()) return mockApi.getSubmissions(params, getStoredToken());
+    const qs = new URLSearchParams();
+    if (params.problem) qs.set('problem', params.problem);
+    if (params.userId) qs.set('user', params.userId);
+    if (params.page) qs.set('page', String(params.page));
+    if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+    return requestJson<PagedResult<SubmissionSummary>>(`/api/submissions?${qs.toString()}`);
+  },
+
+  getLeaderboard(page = 1, pageSize = 20): Promise<PagedResult<LeaderboardEntry>> {
+    if (isMockMode()) return mockApi.getLeaderboard(page, pageSize);
+    return requestJson<PagedResult<LeaderboardEntry>>(`/api/leaderboard?page=${page}&pageSize=${pageSize}`);
+  },
+
+  // Manage Content (F10)
+  getManageCourses(): Promise<CourseSummary[]> {
+    if (isMockMode()) return mockApi.getManageCourses(getStoredToken());
+    return requestJson<CourseSummary[]>('/api/manage/courses');
+  },
+
+  getManageCourseDetail(courseId: string): Promise<CourseDetail> {
+    if (isMockMode()) return mockApi.getManageCourseDetail(courseId, getStoredToken());
+    return requestJson<CourseDetail>(`/api/manage/courses/${encodeURIComponent(courseId)}`);
+  },
+
+  createCourse(input: UpsertCourseInput): Promise<CourseSummary> {
+    if (isMockMode()) return mockApi.createCourse(input, getStoredToken());
+    return requestJson<CourseSummary>('/api/manage/courses', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  updateCourse(id: string, input: UpsertCourseInput): Promise<CourseSummary> {
+    if (isMockMode()) return mockApi.updateCourse(id, input, getStoredToken());
+    return requestJson<CourseSummary>(`/api/manage/courses/${encodeURIComponent(id)}`, {
+      method: 'PUT',
+      body: JSON.stringify(input),
+    });
+  },
+
+  deleteCourse(id: string): Promise<void> {
+    if (isMockMode()) return mockApi.deleteCourse(id, getStoredToken());
+    return requestJson<void>(`/api/manage/courses/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  togglePublishCourse(id: string): Promise<CourseSummary> {
+    if (isMockMode()) return mockApi.togglePublishCourse(id, getStoredToken());
+    return requestJson<CourseSummary>(`/api/manage/courses/${encodeURIComponent(id)}/publish`, {
+      method: 'POST',
+    });
+  },
+
+  createChapter(input: UpsertChapterInput): Promise<void> {
+    if (isMockMode()) return mockApi.createChapter(input, getStoredToken());
+    return requestJson<void>('/api/manage/chapters', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  deleteChapter(chapterId: string): Promise<void> {
+    if (isMockMode()) return mockApi.deleteChapter(chapterId, getStoredToken());
+    return requestJson<void>(`/api/manage/chapters/${encodeURIComponent(chapterId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  upsertLesson(lessonId: string | null, input: UpsertLessonInput): Promise<void> {
+    if (isMockMode()) return mockApi.upsertLesson(lessonId, input, getStoredToken());
+    if (lessonId) {
+      return requestJson<void>(`/api/manage/lessons/${encodeURIComponent(lessonId)}`, {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      });
+    }
+    return requestJson<void>('/api/manage/lessons', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  deleteLesson(lessonId: string): Promise<void> {
+    if (isMockMode()) return mockApi.deleteLesson(lessonId, getStoredToken());
+    return requestJson<void>(`/api/manage/lessons/${encodeURIComponent(lessonId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getManageProblems(): Promise<ManageProblemDetail[]> {
+    if (isMockMode()) return mockApi.getManageProblems(getStoredToken());
+    return requestJson<ManageProblemDetail[]>('/api/manage/problems');
+  },
+
+  upsertProblem(problemId: string | null, input: UpsertProblemInput): Promise<void> {
+    if (isMockMode()) return mockApi.upsertProblem(problemId, input, getStoredToken());
+    if (problemId) {
+      return requestJson<void>(`/api/manage/problems/${encodeURIComponent(problemId)}`, {
+        method: 'PUT',
+        body: JSON.stringify(input),
+      });
+    }
+    return requestJson<void>('/api/manage/problems', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    });
+  },
+
+  deleteProblem(problemId: string): Promise<void> {
+    if (isMockMode()) return mockApi.deleteProblem(problemId, getStoredToken());
+    return requestJson<void>(`/api/manage/problems/${encodeURIComponent(problemId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  uploadTestsZip(problemId: string, file: File): Promise<{ importedCount: number }> {
+    if (isMockMode()) return mockApi.uploadTestsZip(problemId, file, getStoredToken());
+    const form = new FormData();
+    form.append('file', file);
+    return requestJson<{ importedCount: number }>(`/api/manage/problems/${encodeURIComponent(problemId)}/tests`, {
+      method: 'POST',
+      body: form,
+    });
+  },
+
+  // Admin Role Management (F17)
+  getAdminUsers(): Promise<User[]> {
+    if (isMockMode()) return mockApi.getAdminUsers(getStoredToken());
+    return requestJson<User[]>('/api/admin/users');
+  },
+
+  updateUserRole(userId: string, role: UserRole): Promise<User> {
+    if (isMockMode()) return mockApi.updateUserRole(userId, role, getStoredToken());
+    return requestJson<User>(`/api/admin/users/${encodeURIComponent(userId)}/role`, {
+      method: 'PUT',
+      body: JSON.stringify({ role }),
+    });
+  },
+
+  // P1 Endpoints: Profile (F13), Enroll & Course Learners (F19), Solution Validator (F18)
+  getMyProfile(): Promise<UserProfileStats> {
+    if (isMockMode()) return mockApi.getMyProfile(getStoredToken());
+    return requestJson<UserProfileStats>('/api/users/me/profile');
+  },
+
+  enrollCourse(slug: string): Promise<{ enrolled: boolean }> {
+    if (isMockMode()) return mockApi.enrollCourse(slug, getStoredToken());
+    return requestJson<{ enrolled: boolean }>(`/api/courses/${encodeURIComponent(slug)}/enroll`, {
+      method: 'POST',
+    });
+  },
+
+  getCourseLearners(courseId: string): Promise<CourseLearnerProgress[]> {
+    if (isMockMode()) return mockApi.getCourseLearners(courseId, getStoredToken());
+    return requestJson<CourseLearnerProgress[]>(
+      `/api/manage/courses/${encodeURIComponent(courseId)}/learners`
+    );
+  },
+
+  validateProblemSolution(
+    problemId: string,
+    payload: ValidateSolutionRequest
+  ): Promise<ValidateSolutionResponse> {
+    if (isMockMode()) return mockApi.validateProblemSolution(problemId, payload, getStoredToken());
+    return requestJson<ValidateSolutionResponse>(
+      `/api/manage/problems/${encodeURIComponent(problemId)}/validate`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    );
+  },
+};

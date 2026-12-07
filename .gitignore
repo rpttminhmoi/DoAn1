@@ -1,0 +1,21 @@
+# Dependencies & Build Outputs
+**/node_modules/
+**/dist/
+**/bin/
+**/obj/
+
+# Environment Secrets
+**/.env
+**/.env.*
+!**/.env.example
+
+# Test & Debug Artifacts
+**/playwright-report/
+**/test-results/
+*.log
+*.tsbuildinfo
+
+# Local Reference Word Documents (Sample Reports)
+*.doc
+*.docx
+~$*
