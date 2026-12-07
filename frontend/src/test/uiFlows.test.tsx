@@ -2,6 +2,7 @@ import { describe, expect, it, beforeEach } from 'vitest';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '@/App';
+import { RunOutputDiff } from '@/components/RunOutputDiff';
 import { setApiMode } from '@/api/client';
 import { resetMockDb } from '@/api/mockEngine';
 
@@ -105,5 +106,36 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
     expect(await screen.findByRole('heading', { name: /Khu quản lý nội dung/i })).toBeInTheDocument();
     // Admin sees draft course of Author 2 as well
     expect(await screen.findByText(/Cấu trúc dữ liệu & Giải thuật nâng cao/i)).toBeInTheDocument();
+
+    // Switch to Analytics Dashboard tab
+    await user.click(screen.getByRole('button', { name: /Thống kê/i }));
+    expect(await screen.findByText(/Phân bố trạng thái chấm/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Tỉ trọng ngôn ngữ lập trình/i)).toBeInTheDocument();
+  });
+
+  it('compares Run stdout against Sample Test ignoring trailing spaces and highlights line diffs', () => {
+    const samples = [
+      { id: 'tc1', problemId: 'p1', input: '3 5', expectedOutput: '8\nOK', isSample: true, orderIndex: 1 },
+    ];
+
+    const { rerender } = render(
+      <RunOutputDiff
+        customInput="3 5  "
+        sampleTestCases={samples}
+        runResult={{ verdict: 'OK', stdout: '8   \nOK\n\n', stderr: '', timeMs: 12, memoryKb: 3400 }}
+      />
+    );
+    expect(screen.getByText(/Khớp hoàn toàn Ví dụ mẫu #1/i)).toBeInTheDocument();
+
+    rerender(
+      <RunOutputDiff
+        customInput="3 5"
+        sampleTestCases={samples}
+        runResult={{ verdict: 'OK', stdout: '8\nWRONG\n', stderr: '', timeMs: 12, memoryKb: 3400 }}
+      />
+    );
+    expect(screen.getByText(/Lệch kết quả với Ví dụ mẫu #1 \(khác từ dòng 2\)/i)).toBeInTheDocument();
+    expect(screen.getByText('Output của bạn')).toBeInTheDocument();
+    expect(screen.getByText('Output mẫu #1')).toBeInTheDocument();
   });
 });

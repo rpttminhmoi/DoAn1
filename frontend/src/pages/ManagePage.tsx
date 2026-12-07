@@ -8,6 +8,7 @@ import React, { useRef, useState } from 'react';
 import JSZip from 'jszip';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  BarChart3,
   BookOpen,
   CheckCircle2,
   Code2,
@@ -26,6 +27,7 @@ import { apiClient } from '@/api/client';
 import { STARTER_CODE } from '@/api/seedData';
 import { useAuth } from '@/context/AuthContext';
 import { CodeEditor } from '@/components/CodeEditor';
+import { ManageStatsView } from '@/components/ManageStatsView';
 import { MarkdownRenderer } from '@/components/MarkdownRenderer';
 import {
   Button,
@@ -54,7 +56,7 @@ import type {
 export function ManagePage() {
   const { user } = useAuth();
   const queryClient = useQueryClient();
-  const [activeTab, setActiveTab] = useState<'courses' | 'problems'>('courses');
+  const [activeTab, setActiveTab] = useState<'courses' | 'problems' | 'stats'>('courses');
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<string | null>(null);
 
@@ -92,6 +94,7 @@ export function ManagePage() {
     code: string;
     title: string;
     statementMarkdown: string;
+    editorialMarkdown: string;
     difficulty: Difficulty;
     timeLimitMs: number;
     memoryLimitKb: number;
@@ -102,6 +105,7 @@ export function ManagePage() {
     code: '',
     title: '',
     statementMarkdown: '## Đề bài\n\nMô tả bài toán...\n\n### Input\n...\n\n### Output\n...',
+    editorialMarkdown: '### Hướng giải\n\nPhân tích thuật toán và độ phức tạp...',
     difficulty: 'Easy',
     timeLimitMs: 1000,
     memoryLimitKb: 262144,
@@ -145,6 +149,7 @@ export function ManagePage() {
     queryClient.invalidateQueries({ queryKey: ['manage-courses'] });
     queryClient.invalidateQueries({ queryKey: ['manage-course-detail'] });
     queryClient.invalidateQueries({ queryKey: ['manage-problems'] });
+    queryClient.invalidateQueries({ queryKey: ['manage-stats'] });
     queryClient.invalidateQueries({ queryKey: ['courses'] });
     queryClient.invalidateQueries({ queryKey: ['course'] });
     queryClient.invalidateQueries({ queryKey: ['problems'] });
@@ -225,6 +230,7 @@ export function ManagePage() {
         code: problemForm.code,
         title: problemForm.title,
         statementMarkdown: problemForm.statementMarkdown,
+        editorialMarkdown: problemForm.editorialMarkdown,
         difficulty: problemForm.difficulty,
         timeLimitMs: Number(problemForm.timeLimitMs) || 1000,
         memoryLimitKb: Number(problemForm.memoryLimitKb) || 262144,
@@ -326,6 +332,7 @@ export function ManagePage() {
       code: '',
       title: '',
       statementMarkdown: '## Đề bài\n\nNhập mô tả bài toán tại đây...\n\n### Dữ liệu vào\n...\n\n### Kết quả\n...',
+      editorialMarkdown: '### Phân tích lời giải\n\nChỉ hiển thị cho người học sau khi nộp bài đạt **AC**.',
       difficulty: 'Easy',
       timeLimitMs: 1000,
       memoryLimitKb: 262144,
@@ -345,6 +352,7 @@ export function ManagePage() {
       code: p.code,
       title: p.title,
       statementMarkdown: p.statementMarkdown,
+      editorialMarkdown: p.editorialMarkdown ?? '',
       difficulty: p.difficulty,
       timeLimitMs: p.timeLimitMs,
       memoryLimitKb: p.memoryLimitKb,
@@ -416,6 +424,18 @@ export function ManagePage() {
             <Code2 className="w-4 h-4" />
             Bài tập &amp; Test ({problems.length})
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('stats')}
+            className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-lg text-sm font-semibold transition-colors ${
+              activeTab === 'stats'
+                ? 'bg-indigo-600 text-white'
+                : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+            }`}
+          >
+            <BarChart3 className="w-4 h-4" />
+            Thống kê
+          </button>
         </div>
       </div>
 
@@ -427,6 +447,9 @@ export function ManagePage() {
           </button>
         </div>
       )}
+
+      {/* ==================== TAB 3: ANALYTICS DASHBOARD ==================== */}
+      {activeTab === 'stats' && <ManageStatsView />}
 
       {/* ==================== TAB 1: COURSES ==================== */}
       {activeTab === 'courses' && (
@@ -1102,6 +1125,22 @@ export function ManagePage() {
                 <MarkdownRenderer content={problemForm.statementMarkdown} />
               </div>
             </div>
+          </div>
+
+          {/* Editorial Markdown (F15 — Unlocked after AC) */}
+          <div>
+            <label className="block text-xs font-semibold mb-1">
+              Lời giải chi tiết / Editorial (Markdown — người học chỉ xem được sau khi đạt AC)
+            </label>
+            <Textarea
+              rows={4}
+              className="font-mono text-xs"
+              placeholder="Giải thích ý tưởng thuật toán, độ phức tạp và các trường hợp biên..."
+              value={problemForm.editorialMarkdown}
+              onChange={(e) =>
+                setProblemForm((prev) => ({ ...prev, editorialMarkdown: e.target.value }))
+              }
+            />
           </div>
 
           {/* Test Cases Editor */}

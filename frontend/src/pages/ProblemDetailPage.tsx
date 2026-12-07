@@ -1,12 +1,10 @@
 /**
- * Không gian làm bài tập & chấm code tự động (F3, F4, F5, F6):
- * - Cột trái: Đề bài Markdown, giới hạn thời gian/bộ nhớ và các Ví dụ mẫu (Sample Tests).
- * - Cột phải: Monaco Editor (C++ 14 / Python 3.12 / Java 21) tự động lưu nháp theo từng bài & ngôn ngữ.
- * - Luồng Run (`POST /api/run`): Chạy thử với custom stdin, trả kết quả ngay không lưu DB.
- * - Luồng Submit (`POST /api/submissions` + polling `GET /api/submissions/{id}` mỗi 1 giây):
- *   Cập nhật trạng thái `Pending -> Judging -> Done`, hiển thị kết quả từng test case và mở nút học bài kế tiếp khi đạt AC.
+ * Không gian làm bài tập & chấm code tự động (F3, F4, F5, F6 + mở rộng P2: F14, F15, F16):
+ * - Cột trái: Tabs chuyển đổi giữa Đề bài Markdown + Sample Tests, Lời giải mở sau khi AC (F15) và Thảo luận (F14).
+ * - Cột phải: Monaco Editor (C++ 14 / Python 3.12 / Java 21) tự động lưu nháp + nút Gợi ý AI không lộ code (F16).
+ * - Luồng Run (`POST /api/run`) & Submit (`POST /api/submissions` + polling `GET /api/submissions/{id}` mỗi 1 giây).
  */
-import { useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -18,28 +16,37 @@ import {
   Clock,
   Copy,
   Cpu,
+  FileText,
   History,
+  Lightbulb,
+  Lock,
   Maximize2,
+  MessageSquare,
   Minimize2,
   Play,
   RotateCcw,
   Send,
   Sparkles,
   Terminal,
+  Trash2,
+  X,
 } from 'lucide-react';
-import { apiClient, isMockMode } from '@/api/client';
+import { apiClient, isMockMode, isP2Enabled } from '@/api/client';
 import { STARTER_CODE } from '@/api/seedData';
 import { useAuth } from '@/context/AuthContext';
 import { CodeEditor } from '@/components/CodeEditor';
 import { MarkdownRenderer } from '@/components/MarkdownRenderer';
+import { RunOutputDiff } from '@/components/RunOutputDiff';
 import {
   Button,
   Card,
   DifficultyBadge,
+  RoleBadge,
   Select,
   Textarea,
   VerdictBadge,
 } from '@/components/ui/primitives';
+import { formatDateTime } from '@/lib/utils';
 import type { ProgrammingLanguage, RunCodeResponse } from '@/types/api';
 
 const LANG_OPTIONS: Array<{ value: ProgrammingLanguage; label: string; monaco: string }> = [
@@ -56,7 +63,9 @@ export function ProblemDetailPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const p2Enabled = isP2Enabled();
 
+  const [leftTab, setLeftTab] = useState<'statement' | 'editorial' | 'discussion'>('statement');
   const [language, setLanguage] = useState<ProgrammingLanguage>('cpp');
   const [sourceCode, setSourceCode] = useState<string>(STARTER_CODE.cpp);
   const [customInput, setCustomInput] = useState<string>('');
@@ -66,11 +75,21 @@ export function ProblemDetailPage() {
   const [actionError, setActionError] = useState<string | null>(null);
   const [editorExpanded, setEditorExpanded] = useState<boolean>(false);
 
+  // P2 State: Discussion & AI Hint
+  const [newComment, setNewComment] = useState<string>('');
+  const [aiHintMarkdown, setAiHintMarkdown] = useState<string | null>(null);
+
   const { data: problem, isLoading, error } = useQuery({
     queryKey: ['problem', code, lessonParam],
     queryFn: () => apiClient.getProblemByCode(code, lessonParam),
     enabled: Boolean(code),
   });
+
+  // Reset per-problem UI tabs when switching problems
+  useEffect(() => {
+    setLeftTab('statement');
+    setAiHintMarkdown(null);
+  }, [code]);
 
   // Load saved code draft per problem + language
   useEffect(() => {
@@ -130,8 +149,66 @@ export function ProblemDetailPage() {
       queryClient.invalidateQueries({ queryKey: ['leaderboard'] });
       queryClient.invalidateQueries({ queryKey: ['submissions'] });
       queryClient.invalidateQueries({ queryKey: ['my-profile'] });
+      queryClient.invalidateQueries({ queryKey: ['problem-editorial', code] });
     }
   }, [submissionDetail?.status, code, queryClient]);
+
+  const canUnlockEditorial = Boolean(
+    user &&
+      problem &&
+      (problem.isSolved ||
+        user.role === 'Admin' ||
+        user.id === problem.ownerId ||
+        (submissionDetail?.status === 'Done' && submissionDetail?.verdict === 'AC'))
+  );
+
+  // P2 Queries: Editorial (F15) & Comments (F14)
+  const { data: editorialData, isLoading: editorialLoading } = useQuery({
+    queryKey: ['problem-editorial', code],
+    queryFn: () => apiClient.getProblemEditorial(code),
+    enabled: Boolean(p2Enabled && leftTab === 'editorial' && canUnlockEditorial && code),
+    retry: false,
+  });
+
+  const { data: comments = [], isLoading: commentsLoading } = useQuery({
+    queryKey: ['problem-comments', code],
+    queryFn: () => apiClient.getProblemComments(code),
+    enabled: Boolean(p2Enabled && code),
+  });
+
+  const addCommentMutation = useMutation({
+    mutationFn: () => apiClient.createProblemComment(code, newComment),
+    onSuccess: () => {
+      setNewComment('');
+      queryClient.invalidateQueries({ queryKey: ['problem-comments', code] });
+      queryClient.invalidateQueries({ queryKey: ['problem', code] });
+    },
+    onError: (err) => {
+      setActionError(err instanceof Error ? err.message : 'Không thể gửi bình luận.');
+    },
+  });
+
+  const deleteCommentMutation = useMutation({
+    mutationFn: (commentId: string) => apiClient.deleteProblemComment(commentId),
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: ['problem-comments', code] });
+      queryClient.invalidateQueries({ queryKey: ['problem', code] });
+    },
+  });
+
+  const aiHintMutation = useMutation({
+    mutationFn: () =>
+      apiClient.getProblemAiHint(code, {
+        language,
+        sourceCode,
+      }),
+    onSuccess: (res) => {
+      setAiHintMarkdown(res.hintMarkdown);
+    },
+    onError: (err) => {
+      setActionError(err instanceof Error ? err.message : 'Không thể lấy gợi ý AI.');
+    },
+  });
 
   const runMutation = useMutation({
     mutationFn: () =>
@@ -174,7 +251,9 @@ export function ProblemDetailPage() {
 
   const ensureLoggedIn = (): boolean => {
     if (!user) {
-      navigate('/login', { state: { from: `/problems/${code}${lessonParam ? `?lesson=${lessonParam}` : ''}` } });
+      navigate('/login', {
+        state: { from: `/problems/${code}${lessonParam ? `?lesson=${lessonParam}` : ''}` },
+      });
       return false;
     }
     return true;
@@ -294,7 +373,7 @@ export function ProblemDetailPage() {
       )}
 
       <div className="grid lg:grid-cols-12 gap-4 items-start">
-        {/* LEFT PANE: Problem Statement & Sample Tests */}
+        {/* LEFT PANE: Problem Statement, Editorial (F15) & Discussion (F14) */}
         {!editorExpanded && (
           <Card className="lg:col-span-5 p-5 sm:p-6 lg:max-h-[calc(100vh-8.5rem)] lg:overflow-y-auto space-y-5">
             <div className="space-y-3 pb-4 border-b border-slate-200 dark:border-slate-800">
@@ -311,7 +390,7 @@ export function ProblemDetailPage() {
                   </span>
                 </div>
                 <div className="flex items-center gap-2">
-                  {problem.isSolved && (
+                  {(problem.isSolved || isProblemOrLessonDone) && (
                     <span className="inline-flex items-center gap-1 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
                       <CheckCircle2 className="w-4 h-4" /> Đã giải (AC)
                     </span>
@@ -351,68 +430,253 @@ export function ProblemDetailPage() {
                   </span>
                 ))}
               </div>
+
+              {/* P2 Tabs: Statement | Editorial (after AC) | Discussion */}
+              {p2Enabled && (
+                <div className="pt-2 flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => setLeftTab('statement')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      leftTab === 'statement'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <FileText className="w-3.5 h-3.5" />
+                    Đề bài
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setLeftTab('editorial')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      leftTab === 'editorial'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    {canUnlockEditorial ? (
+                      <Lightbulb className="w-3.5 h-3.5 text-amber-400" />
+                    ) : (
+                      <Lock className="w-3.5 h-3.5" />
+                    )}
+                    Lời giải
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => setLeftTab('discussion')}
+                    className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors ${
+                      leftTab === 'discussion'
+                        ? 'bg-indigo-600 text-white'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700'
+                    }`}
+                  >
+                    <MessageSquare className="w-3.5 h-3.5" />
+                    Thảo luận ({comments.length})
+                  </button>
+                </div>
+              )}
             </div>
 
-            <MarkdownRenderer content={problem.statementMarkdown} />
+            {/* TAB CONTENT 1: STATEMENT */}
+            {leftTab === 'statement' && (
+              <>
+                <MarkdownRenderer content={problem.statementMarkdown} />
 
-            {/* Sample Test Cases */}
-            {problem.sampleTestCases.length > 0 && (
-              <div className="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
-                <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
-                  Ví dụ mẫu (Sample Tests)
-                </h3>
-                {problem.sampleTestCases.map((tc, index) => (
-                  <div
-                    key={tc.id}
-                    className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2.5"
-                  >
-                    <div className="flex items-center justify-between">
-                      <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-                        Ví dụ #{index + 1}
-                      </span>
-                      <div className="flex items-center gap-2">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setCustomInput(tc.input);
-                            setConsoleTab('run');
-                          }}
-                          className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
-                        >
-                          Đưa vào Run Input
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => navigator.clipboard.writeText(tc.input)}
-                          className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                        >
-                          <Copy className="w-3 h-3" /> Copy
-                        </button>
+                {problem.sampleTestCases.length > 0 && (
+                  <div className="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
+                    <h3 className="text-sm font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200">
+                      Ví dụ mẫu (Sample Tests)
+                    </h3>
+                    {problem.sampleTestCases.map((tc, index) => (
+                      <div
+                        key={tc.id}
+                        className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2.5"
+                      >
+                        <div className="flex items-center justify-between">
+                          <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+                            Ví dụ #{index + 1}
+                          </span>
+                          <div className="flex items-center gap-2">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setCustomInput(tc.input);
+                                setConsoleTab('run');
+                              }}
+                              className="text-xs font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                            >
+                              Đưa vào Run Input
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigator.clipboard.writeText(tc.input)}
+                              className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                            >
+                              <Copy className="w-3 h-3" /> Copy
+                            </button>
+                          </div>
+                        </div>
+                        <div className="grid sm:grid-cols-2 gap-2.5">
+                          <div>
+                            <div className="text-[11px] font-semibold uppercase text-slate-400 mb-1">Input</div>
+                            <pre className="p-2.5 rounded-lg bg-slate-900 text-slate-100 font-mono text-xs overflow-x-auto min-h-[42px]">
+                              {tc.input || '(Trống)'}
+                            </pre>
+                          </div>
+                          <div>
+                            <div className="text-[11px] font-semibold uppercase text-slate-400 mb-1">Output</div>
+                            <pre className="p-2.5 rounded-lg bg-slate-900 text-emerald-300 font-mono text-xs overflow-x-auto min-h-[42px]">
+                              {tc.expectedOutput}
+                            </pre>
+                          </div>
+                        </div>
                       </div>
-                    </div>
-                    <div className="grid sm:grid-cols-2 gap-2.5">
-                      <div>
-                        <div className="text-[11px] font-semibold uppercase text-slate-400 mb-1">Input</div>
-                        <pre className="p-2.5 rounded-lg bg-slate-900 text-slate-100 font-mono text-xs overflow-x-auto min-h-[42px]">
-                          {tc.input || '(Trống)'}
-                        </pre>
-                      </div>
-                      <div>
-                        <div className="text-[11px] font-semibold uppercase text-slate-400 mb-1">Output</div>
-                        <pre className="p-2.5 rounded-lg bg-slate-900 text-emerald-300 font-mono text-xs overflow-x-auto min-h-[42px]">
-                          {tc.expectedOutput}
-                        </pre>
-                      </div>
-                    </div>
+                    ))}
                   </div>
-                ))}
+                )}
+              </>
+            )}
+
+            {/* TAB CONTENT 2: EDITORIAL AFTER AC (F15) */}
+            {leftTab === 'editorial' && (
+              <div className="space-y-4">
+                {!user ? (
+                  <div className="p-6 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 text-center space-y-3">
+                    <Lock className="w-8 h-8 text-slate-400 mx-auto" />
+                    <div className="text-sm font-bold text-slate-900 dark:text-white">
+                      Đăng nhập và giải đúng bài tập để mở khóa Lời giải
+                    </div>
+                    <Button size="sm" onClick={() => ensureLoggedIn()}>
+                      Đăng nhập ngay
+                    </Button>
+                  </div>
+                ) : !canUnlockEditorial ? (
+                  <div className="p-6 rounded-xl border border-amber-200 dark:border-amber-900/60 bg-amber-50/60 dark:bg-amber-950/20 text-center space-y-2.5">
+                    <Lock className="w-8 h-8 text-amber-500 mx-auto" />
+                    <div className="text-sm font-bold text-slate-900 dark:text-white">
+                      Lời giải (Editorial) chỉ mở sau khi bạn đạt AC
+                    </div>
+                    <p className="text-xs text-slate-600 dark:text-slate-400 max-w-md mx-auto">
+                      Hãy tự thử sức viết code và nộp bài đạt <b>AC</b> để mở khóa phân tích thuật toán của Tác giả.
+                      Nếu đang bí hướng đi, bạn có thể bấm nút <b>Gợi ý AI</b> trên thanh công cụ!
+                    </p>
+                  </div>
+                ) : editorialLoading ? (
+                  <div className="py-10 text-center text-xs text-slate-500">Đang tải lời giải chi tiết...</div>
+                ) : (
+                  <div className="space-y-3">
+                    <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
+                      <CheckCircle2 className="w-3.5 h-3.5" /> Đã mở khóa lời giải của Tác giả
+                    </div>
+                    <MarkdownRenderer content={editorialData?.editorialMarkdown || ''} />
+                  </div>
+                )}
+              </div>
+            )}
+
+            {/* TAB CONTENT 3: DISCUSSION (F14) */}
+            {leftTab === 'discussion' && (
+              <div className="space-y-4">
+                {user ? (
+                  <form
+                    onSubmit={(e: React.FormEvent) => {
+                      e.preventDefault();
+                      if (newComment.trim()) addCommentMutation.mutate();
+                    }}
+                    className="space-y-2"
+                  >
+                    <Textarea
+                      rows={3}
+                      placeholder="Đặt câu hỏi về đề bài, trường hợp biên hoặc chia sẻ độ phức tạp (không đăng nguyên code lời giải)..."
+                      value={newComment}
+                      onChange={(e) => setNewComment(e.target.value)}
+                    />
+                    <div className="flex justify-end">
+                      <Button
+                        type="submit"
+                        size="sm"
+                        disabled={!newComment.trim() || addCommentMutation.isPending}
+                      >
+                        <MessageSquare className="w-3.5 h-3.5" />
+                        {addCommentMutation.isPending ? 'Đang gửi...' : 'Gửi bình luận'}
+                      </Button>
+                    </div>
+                  </form>
+                ) : (
+                  <div className="p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+                    <span className="text-slate-600 dark:text-slate-400">Đăng nhập để tham gia thảo luận bài tập</span>
+                    <Button size="sm" variant="outline" onClick={() => ensureLoggedIn()}>
+                      Đăng nhập
+                    </Button>
+                  </div>
+                )}
+
+                {commentsLoading ? (
+                  <div className="py-8 text-center text-xs text-slate-500">Đang tải thảo luận...</div>
+                ) : comments.length === 0 ? (
+                  <div className="py-8 text-center text-xs text-slate-400">
+                    Chưa có bình luận nào cho bài tập này. Hãy là người đầu tiên trao đổi!
+                  </div>
+                ) : (
+                  <div className="space-y-3">
+                    {comments.map((c) => (
+                      <div
+                        key={c.id}
+                        className="p-3.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/50 dark:bg-slate-950/50 space-y-1.5"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2">
+                            <span className="text-xs font-bold text-slate-900 dark:text-white">
+                              {c.userDisplayName}
+                            </span>
+                            <RoleBadge role={c.userRole} />
+                          </div>
+                          <div className="flex items-center gap-2">
+                            <span className="text-[11px] text-slate-400">{formatDateTime(c.createdAt)}</span>
+                            {c.canDelete && (
+                              <button
+                                type="button"
+                                onClick={() => deleteCommentMutation.mutate(c.id)}
+                                title="Xóa bình luận"
+                                className="text-slate-400 hover:text-rose-600 transition-colors"
+                              >
+                                <Trash2 className="w-3.5 h-3.5" />
+                              </button>
+                            )}
+                          </div>
+                        </div>
+                        <p className="text-xs sm:text-sm text-slate-700 dark:text-slate-300 whitespace-pre-line">
+                          {c.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
             )}
           </Card>
         )}
 
-        {/* RIGHT PANE: Monaco Editor + Run / Submit Console */}
+        {/* RIGHT PANE: AI Hint + Monaco Editor + Run / Submit Console */}
         <div className={editorExpanded ? 'lg:col-span-12 space-y-3' : 'lg:col-span-7 space-y-3'}>
+          {/* AI Hint Panel (F16) */}
+          {p2Enabled && aiHintMarkdown && (
+            <Card className="p-4 border-indigo-300 dark:border-indigo-800 bg-gradient-to-br from-indigo-50/90 to-white dark:from-indigo-950/40 dark:to-slate-900 relative">
+              <button
+                type="button"
+                onClick={() => setAiHintMarkdown(null)}
+                aria-label="Đóng gợi ý AI"
+                className="absolute right-3 top-3 p-1 rounded-lg text-slate-400 hover:text-slate-700 dark:hover:text-white"
+              >
+                <X className="w-4 h-4" />
+              </button>
+              <MarkdownRenderer content={aiHintMarkdown} className="text-xs sm:text-sm pr-6" />
+            </Card>
+          )}
+
           <Card className="overflow-hidden border-slate-300 dark:border-slate-800">
             {/* Editor Toolbar */}
             <div className="px-4 py-2.5 bg-slate-900 border-b border-slate-800 flex flex-wrap items-center justify-between gap-2">
@@ -438,6 +702,21 @@ export function ProblemDetailPage() {
                   <RotateCcw className="w-3.5 h-3.5" />
                   Code mẫu
                 </button>
+
+                {p2Enabled && (
+                  <button
+                    type="button"
+                    disabled={aiHintMutation.isPending}
+                    onClick={() => {
+                      if (ensureLoggedIn()) aiHintMutation.mutate();
+                    }}
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md text-xs font-semibold bg-indigo-600/20 text-indigo-300 border border-indigo-500/40 hover:bg-indigo-600/30 transition-colors"
+                    title="Gợi ý hướng giải bằng AI (chỉ gợi ý tư duy, không đưa code)"
+                  >
+                    <Sparkles className="w-3.5 h-3.5 text-amber-300" />
+                    {aiHintMutation.isPending ? 'Đang phân tích...' : 'Gợi ý AI'}
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -592,14 +871,12 @@ export function ProblemDetailPage() {
                       <div className="h-[116px] rounded-lg bg-slate-100 dark:bg-slate-950 border border-dashed border-slate-300 dark:border-slate-800 p-3 text-xs text-slate-400 flex items-center justify-center">
                         Bấm "Chạy thử (Run)" để kiểm tra output với input bên trái.
                       </div>
-                    ) : runResult.compileOutput ? (
-                      <pre className="min-h-[116px] p-3 rounded-lg bg-rose-950 text-rose-200 font-mono text-xs overflow-x-auto whitespace-pre-wrap">
-                        {runResult.compileOutput}
-                      </pre>
                     ) : (
-                      <pre className="min-h-[116px] p-3 rounded-lg bg-slate-900 text-emerald-300 font-mono text-xs overflow-x-auto whitespace-pre-wrap">
-                        {runResult.stderr ? `[STDERR]\n${runResult.stderr}` : runResult.stdout}
-                      </pre>
+                      <RunOutputDiff
+                        customInput={customInput}
+                        runResult={runResult}
+                        sampleTestCases={problem.sampleTestCases}
+                      />
                     )}
                   </div>
                 </div>
@@ -625,9 +902,20 @@ export function ProblemDetailPage() {
                     </div>
 
                     {submissionDetail.status === 'Done' && (
-                      <div className="text-xs font-mono text-slate-500">
-                        Max Time: <b>{submissionDetail.maxTimeMs} ms</b> · Max RAM:{' '}
-                        <b>{submissionDetail.maxMemoryKb} KB</b>
+                      <div className="flex items-center gap-3 text-xs font-mono text-slate-500">
+                        {p2Enabled && submissionDetail.verdict === 'AC' && (
+                          <button
+                            type="button"
+                            onClick={() => setLeftTab('editorial')}
+                            className="font-sans font-semibold text-indigo-600 dark:text-indigo-400 hover:underline"
+                          >
+                            Xem lời giải mẫu →
+                          </button>
+                        )}
+                        <span>
+                          Max Time: <b>{submissionDetail.maxTimeMs} ms</b> · Max RAM:{' '}
+                          <b>{submissionDetail.maxMemoryKb} KB</b>
+                        </span>
                       </div>
                     )}
                   </div>

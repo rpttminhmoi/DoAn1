@@ -138,9 +138,12 @@ export interface ProblemDetail extends ProblemSummary {
   statementMarkdown: string;
   sampleTestCases: TestCase[];
   linkedLessonContext?: LinkedCourseLessonContext | null;
+  hasEditorial?: boolean;
+  commentCount?: number;
 }
 
 export interface ManageProblemDetail extends ProblemDetail {
+  editorialMarkdown?: string | null;
   allTestCases: TestCase[];
 }
 
@@ -305,6 +308,7 @@ export interface UpsertProblemInput {
   code: string;
   title: string;
   statementMarkdown: string;
+  editorialMarkdown?: string | null;
   difficulty: Difficulty;
   timeLimitMs: number;
   memoryLimitKb: number;
@@ -315,5 +319,57 @@ export interface UpsertProblemInput {
     expectedOutput: string;
     isSample: boolean;
     orderIndex: number;
+  }>;
+}
+
+// ==================== P2: DISCUSSION (F14), EDITORIAL (F15), AI HINT (F16) ====================
+export interface ProblemComment {
+  id: string;
+  problemId: string;
+  userId: string;
+  userDisplayName: string;
+  userRole: UserRole;
+  content: string;
+  createdAt: string;
+  canDelete: boolean;
+}
+
+export interface ProblemEditorialResponse {
+  problemCode: string;
+  editorialMarkdown: string;
+}
+
+export interface AiHintRequest {
+  language: ProgrammingLanguage;
+  sourceCode: string;
+}
+
+export interface AiHintResponse {
+  hintMarkdown: string;
+}
+
+// ==================== ANALYTICS DASHBOARD (MANAGE STATS) ====================
+export interface ManageDashboardStats {
+  scope: 'all' | 'author';
+  totalUsers: number;
+  totalLearners: number;
+  totalAuthors: number;
+  publishedCourses: number;
+  draftCourses: number;
+  totalLessons: number;
+  totalProblems: number;
+  totalTestCases: number;
+  totalSubmissions: number;
+  acRatePercent: number;
+  verdictBreakdown: Record<Verdict, number>;
+  languageBreakdown: Record<ProgrammingLanguage, number>;
+  problemStats: Array<{
+    problemId: string;
+    code: string;
+    title: string;
+    difficulty: Difficulty;
+    submissionCount: number;
+    acCount: number;
+    acRatePercent: number;
   }>;
 }

@@ -13,6 +13,8 @@ import {
   type StoredUser,
 } from '@/api/seedData';
 import type {
+  AiHintRequest,
+  AiHintResponse,
   AuthResponse,
   ChapterWithLessons,
   CourseDetail,
@@ -23,9 +25,12 @@ import type {
   LeaderboardEntry,
   LessonDetail,
   LinkedCourseLessonContext,
+  ManageDashboardStats,
   ManageProblemDetail,
   PagedResult,
+  ProblemComment,
   ProblemDetail,
+  ProblemEditorialResponse,
   ProblemSummary,
   ProgrammingLanguage,
   RunCodeRequest,
@@ -688,6 +693,8 @@ export const mockApi = {
       isSolved,
       sampleTestCases,
       linkedLessonContext,
+      hasEditorial: Boolean(prob.editorialMarkdown && prob.editorialMarkdown.trim()),
+      commentCount: (db.comments ?? []).filter((c) => c.problemId === prob.id).length,
     };
   },
 
@@ -731,7 +738,14 @@ export const mockApi = {
 
     const literalPrint = req.sourceCode.match(/(?:cout\s*<<|print\s*\(|println\s*\()\s*["']([^"']+)["']/);
     const computed = computeReferenceOutput(req.problemCode, req.input);
-    const stdout = computed ?? (literalPrint ? literalPrint[1] : req.input.trim() || '(Không có dữ liệu xuất ra)');
+    let stdout: string;
+    if (analysis.forcedVerdict === 'WA') {
+      stdout = 'WRONG_ANSWER_OUTPUT';
+    } else if (literalPrint && (!req.input.trim() || req.problemCode?.toUpperCase() === 'HELLO')) {
+      stdout = literalPrint[1].replace(/\\n/g, '');
+    } else {
+      stdout = computed ?? (literalPrint ? literalPrint[1].replace(/\\n/g, '') : req.input.trim() || '(Không có dữ liệu xuất ra)');
+    }
 
     return {
       verdict: 'OK',
@@ -1184,6 +1198,7 @@ export const mockApi = {
       return {
         ...p,
         ownerName: owner?.displayName ?? 'Tác giả',
+        editorialMarkdown: p.editorialMarkdown ?? '',
         isSolved: false,
         sampleTestCases: allTestCases.filter((tc) => tc.isSample),
         allTestCases,
@@ -1213,6 +1228,7 @@ export const mockApi = {
         code: normCode,
         title: input.title,
         statementMarkdown: input.statementMarkdown,
+        editorialMarkdown: input.editorialMarkdown ?? existing.editorialMarkdown ?? null,
         difficulty: input.difficulty,
         timeLimitMs: input.timeLimitMs,
         memoryLimitKb: input.memoryLimitKb,
@@ -1227,6 +1243,7 @@ export const mockApi = {
         code: normCode,
         title: input.title,
         statementMarkdown: input.statementMarkdown,
+        editorialMarkdown: input.editorialMarkdown ?? null,
         difficulty: input.difficulty,
         timeLimitMs: input.timeLimitMs,
         memoryLimitKb: input.memoryLimitKb,
@@ -1549,6 +1566,273 @@ export const mockApi = {
       totalCount: allTests.length,
       compileOutput: null,
       testResults: results,
+    };
+  },
+
+  // ==================== P2: DISCUSSION (F14), EDITORIAL (F15), AI HINT (F16) ====================
+  async getProblemComments(code: string, token?: string | null): Promise<ProblemComment[]> {
+    await delay(120);
+    const db = loadDb();
+    const user = getCurrentUser(db, token);
+    const prob = db.problems.find((p) => p.code.toUpperCase() === code.toUpperCase());
+    if (!prob) throw new ApiError(404, 'Không tìm thấy bài tập');
+
+    const list = (db.comments ?? [])
+      .filter((c) => c.problemId === prob.id)
+      .sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
+
+    return list.map((c) => {
+      const author = db.users.find((u) => u.id === c.userId);
+      const canDelete = Boolean(
+        user && (user.id === c.userId || user.role === 'Admin' || prob.ownerId === user.id)
+      );
+      return {
+        id: c.id,
+        problemId: c.problemId,
+        userId: c.userId,
+        userDisplayName: author?.displayName ?? 'Người dùng',
+        userRole: author?.role ?? 'Learner',
+        content: c.content,
+        createdAt: c.createdAt,
+        canDelete,
+      };
+    });
+  },
+
+  async createProblemComment(
+    code: string,
+    content: string,
+    token?: string | null
+  ): Promise<ProblemComment> {
+    await delay(160);
+    const db = loadDb();
+    const user = requireUser(db, token);
+    const prob = db.problems.find((p) => p.code.toUpperCase() === code.toUpperCase());
+    if (!prob) throw new ApiError(404, 'Không tìm thấy bài tập');
+
+    const trimmed = content.trim();
+    if (!trimmed) {
+      throw new ApiError(400, 'Nội dung bình luận không được để trống.');
+    }
+    if (trimmed.length > 1000) {
+      throw new ApiError(400, 'Bình luận tối đa 1000 ký tự.');
+    }
+
+    if (!db.comments) db.comments = [];
+    const created = {
+      id: `cmt-${Date.now()}`,
+      problemId: prob.id,
+      userId: user.id,
+      content: trimmed,
+      createdAt: new Date().toISOString(),
+    };
+    db.comments.push(created);
+    saveDb(db);
+
+    return {
+      ...created,
+      userDisplayName: user.displayName,
+      userRole: user.role,
+      canDelete: true,
+    };
+  },
+
+  async deleteProblemComment(commentId: string, token?: string | null): Promise<void> {
+    await delay(130);
+    const db = loadDb();
+    const user = requireUser(db, token);
+    const cmt = (db.comments ?? []).find((c) => c.id === commentId);
+    if (!cmt) throw new ApiError(404, 'Không tìm thấy bình luận');
+    const prob = db.problems.find((p) => p.id === cmt.problemId);
+    const allowed =
+      user.id === cmt.userId || user.role === 'Admin' || Boolean(prob && prob.ownerId === user.id);
+    if (!allowed) {
+      throw new ApiError(403, 'Không đủ quyền xóa bình luận của người khác.');
+    }
+    db.comments = (db.comments ?? []).filter((c) => c.id !== commentId);
+    saveDb(db);
+  },
+
+  async getProblemEditorial(code: string, token?: string | null): Promise<ProblemEditorialResponse> {
+    await delay(140);
+    const db = loadDb();
+    syncSubmissionState(db);
+    const user = requireUser(db, token);
+    const prob = db.problems.find((p) => p.code.toUpperCase() === code.toUpperCase());
+    if (!prob) throw new ApiError(404, 'Không tìm thấy bài tập');
+
+    const isSolved = db.submissions.some(
+      (s) => s.userId === user.id && s.problemId === prob.id && s.status === 'Done' && s.verdict === 'AC'
+    );
+    const canBypass = user.role === 'Admin' || prob.ownerId === user.id;
+
+    if (!isSolved && !canBypass) {
+      throw new ApiError(
+        403,
+        'Lời giải đang khóa',
+        'Bạn cần nộp bài đạt kết quả AC trước khi xem lời giải chi tiết (Editorial) của Tác giả.'
+      );
+    }
+
+    const fallbackEditorial = `### Hướng tiếp cận cho bài #${prob.code} — ${prob.title}\n\n- **Chủ đề:** ${prob.tags.join(', ')}\n- **Giới hạn thời gian:** ${prob.timeLimitMs} ms\n\nHãy phân tích kỹ miền giá trị đầu vào để chọn kiểu dữ liệu 64-bit khi cần và kiểm tra các trường hợp biên (mảng 1 phần tử, số âm, giá trị 0).`;
+
+    return {
+      problemCode: prob.code,
+      editorialMarkdown: prob.editorialMarkdown?.trim() || fallbackEditorial,
+    };
+  },
+
+  async getProblemAiHint(
+    code: string,
+    req: AiHintRequest,
+    token?: string | null
+  ): Promise<AiHintResponse> {
+    await delay(420);
+    const db = loadDb();
+    requireUser(db, token);
+    const prob = db.problems.find((p) => p.code.toUpperCase() === code.toUpperCase());
+    if (!prob) throw new ApiError(404, 'Không tìm thấy bài tập');
+
+    const codeUpper = prob.code.toUpperCase();
+    const notes: string[] = [];
+
+    if (
+      codeUpper === 'SUM2' &&
+      req.language === 'cpp' &&
+      !/long\s+long|int64_t/.test(req.sourceCode)
+    ) {
+      notes.push(
+        '- **Phát hiện trong code hiện tại của bạn:** Bạn đang dùng kiểu số nguyên 32-bit. Với dữ liệu tới $10^{15}$, tổng sẽ vượt quá $2.14 \\times 10^9$ gây tràn số ở các test ẩn!'
+      );
+    }
+
+    if (codeUpper === 'SUM2') {
+      notes.push(
+        '- **Hướng đi:** Đọc hai số nguyên từ luồng chuẩn, lưu bằng kiểu số nguyên 64-bit có dấu và in ra tổng trên một dòng duy nhất.'
+      );
+    } else if (codeUpper === 'PRIME') {
+      notes.push(
+        '- **Ý tưởng tối ưu:** Không duyệt hết từ $2$ đến $n-1$ vì $n \\le 10^{12}$ sẽ quá thời gian (`TLE`). Nếu $n$ có ước lớn hơn $\\sqrt{n}$ thì chắc chắn nó cũng có ước nhỏ hơn hoặc bằng $\\sqrt{n}$.',
+        '- **Trường hợp biên dễ quên:** Kiểm tra riêng khi $n < 2$ ($n = 0$ hoặc $n = 1$).'
+      );
+    } else if (codeUpper === 'MAXARR') {
+      notes.push(
+        '- **Bẫy khởi tạo:** Đừng khởi tạo giá trị lớn nhất bằng `0` vì toàn bộ mảng có thể là số âm! Hãy khởi tạo bằng phần tử đầu tiên của mảng.'
+      );
+    } else if (codeUpper === 'TWOSUM') {
+      notes.push(
+        '- **Độ phức tạp cần đạt:** Hai vòng lặp lồng nhau $O(N^2)$ với $N = 2 \\times 10^5$ sẽ bị `TLE`.',
+        '- **Hướng tối ưu $O(N)$:** Khi duyệt tới phần tử $x$, số cần ghép cặp với nó là $K - x$. Hãy dùng cấu trúc bảng băm (Hash Map / Dictionary) để đếm số lần $K - x$ đã xuất hiện trước đó.'
+      );
+    } else if (codeUpper === 'PALIN') {
+      notes.push(
+        '- **Hướng tiếp cận:** Dùng kỹ thuật hai con trỏ đặt ở đầu và cuối xâu, tiến dần vào giữa và so sánh từng cặp ký tự đối xứng.'
+      );
+    } else {
+      notes.push(
+        `- **Chủ đề gợi ý:** Bài toán thuộc nhóm **${prob.tags.join(', ')}** (độ khó **${prob.difficulty}**).`,
+        `- **Ngân sách thời gian:** Giới hạn ${prob.timeLimitMs} ms cho phép khoảng $10^7 - 10^8$ phép tính cơ bản; hãy ước lượng kích thước dữ liệu lớn nhất trước khi chọn thuật toán.`
+      );
+    }
+
+    notes.push(
+      '\n*(Trợ lý AI chỉ gợi ý hướng tư duy và trường hợp biên theo quy tắc học tập, không cung cấp mã nguồn giải sẵn).* '
+    );
+
+    return {
+      hintMarkdown: `### 💡 Gợi ý tư duy cho bài #${prob.code}\n\n${notes.join('\n')}`,
+    };
+  },
+
+  // ==================== ANALYTICS DASHBOARD ====================
+  async getManageStats(token?: string | null): Promise<ManageDashboardStats> {
+    await delay(140);
+    const db = loadDb();
+    syncSubmissionState(db);
+    const user = requireManageRole(db, token);
+    const isAdmin = user.role === 'Admin';
+
+    const scopedCourses = isAdmin
+      ? db.courses
+      : db.courses.filter((c) => c.ownerId === user.id);
+    const scopedCourseIds = new Set(scopedCourses.map((c) => c.id));
+    const scopedChapterIds = new Set(
+      db.chapters.filter((ch) => scopedCourseIds.has(ch.courseId)).map((ch) => ch.id)
+    );
+    const scopedLessons = db.lessons.filter((l) => scopedChapterIds.has(l.chapterId));
+
+    const scopedProblems = isAdmin
+      ? db.problems
+      : db.problems.filter((p) => p.ownerId === user.id);
+    const scopedProblemIds = new Set(scopedProblems.map((p) => p.id));
+    const scopedTestCases = db.testCases.filter((tc) => scopedProblemIds.has(tc.problemId));
+
+    const doneSubs = db.submissions.filter(
+      (s) => s.status === 'Done' && (isAdmin || scopedProblemIds.has(s.problemId))
+    );
+
+    const verdictBreakdown: Record<Verdict, number> = {
+      AC: 0,
+      WA: 0,
+      TLE: 0,
+      MLE: 0,
+      RE: 0,
+      CE: 0,
+      IE: 0,
+    };
+    const languageBreakdown: Record<ProgrammingLanguage, number> = {
+      cpp: 0,
+      python: 0,
+      java: 0,
+    };
+
+    for (const s of doneSubs) {
+      if (s.verdict) {
+        verdictBreakdown[s.verdict] = (verdictBreakdown[s.verdict] || 0) + 1;
+      }
+      languageBreakdown[s.language] = (languageBreakdown[s.language] || 0) + 1;
+    }
+
+    const enrolledLearnerIds = new Set(
+      (db.enrollments ?? [])
+        .filter((e) => scopedCourseIds.has(e.courseId))
+        .map((e) => e.userId)
+    );
+
+    const problemStats = scopedProblems
+      .map((p) => {
+        const pSubs = doneSubs.filter((s) => s.problemId === p.id);
+        const acCount = pSubs.filter((s) => s.verdict === 'AC').length;
+        return {
+          problemId: p.id,
+          code: p.code,
+          title: p.title,
+          difficulty: p.difficulty,
+          submissionCount: pSubs.length,
+          acCount,
+          acRatePercent: pSubs.length > 0 ? Math.round((acCount / pSubs.length) * 100) : 0,
+        };
+      })
+      .sort((a, b) => b.submissionCount - a.submissionCount);
+
+    return {
+      scope: isAdmin ? 'all' : 'author',
+      totalUsers: isAdmin ? db.users.length : enrolledLearnerIds.size,
+      totalLearners: isAdmin
+        ? db.users.filter((u) => u.role === 'Learner').length
+        : enrolledLearnerIds.size,
+      totalAuthors: db.users.filter((u) => u.role === 'Author').length,
+      publishedCourses: scopedCourses.filter((c) => c.status === 'Published').length,
+      draftCourses: scopedCourses.filter((c) => c.status === 'Draft').length,
+      totalLessons: scopedLessons.length,
+      totalProblems: scopedProblems.length,
+      totalTestCases: scopedTestCases.length,
+      totalSubmissions: doneSubs.length,
+      acRatePercent:
+        doneSubs.length > 0 ? Math.round((verdictBreakdown.AC / doneSubs.length) * 100) : 0,
+      verdictBreakdown,
+      languageBreakdown,
+      problemStats,
     };
   },
 };

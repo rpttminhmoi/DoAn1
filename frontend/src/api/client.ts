@@ -6,6 +6,8 @@
  */
 import { ApiError, mockApi } from '@/api/mockEngine';
 import type {
+  AiHintRequest,
+  AiHintResponse,
   AuthResponse,
   CourseDetail,
   CourseLearnerProgress,
@@ -14,9 +16,12 @@ import type {
   Difficulty,
   LeaderboardEntry,
   LessonDetail,
+  ManageDashboardStats,
   ManageProblemDetail,
   PagedResult,
+  ProblemComment,
   ProblemDetail,
+  ProblemEditorialResponse,
   ProblemSummary,
   RunCodeRequest,
   RunCodeResponse,
@@ -58,6 +63,14 @@ export function isMockMode(): boolean {
 
 export function setApiMode(mode: 'mock' | 'live'): void {
   localStorage.setItem(MODE_STORAGE_KEY, mode);
+}
+
+/**
+ * Kiểm tra cờ bật/tắt nhóm tính năng mở rộng P2 (F14 Thảo luận, F15 Editorial, F16 AI Hint).
+ * Mặc định bật (`true`), có thể tắt nhanh bằng `VITE_ENABLE_P2=false` trong `.env`.
+ */
+export function isP2Enabled(): boolean {
+  return import.meta.env.VITE_ENABLE_P2 !== 'false';
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
@@ -372,5 +385,110 @@ export const apiClient = {
         body: JSON.stringify(payload),
       }
     );
+  },
+
+  // P2 Endpoints: Discussion (F14), Editorial after AC (F15), AI Hint (F16)
+  getProblemComments(code: string): Promise<ProblemComment[]> {
+    if (isMockMode()) return mockApi.getProblemComments(code, getStoredToken());
+    return requestJson<ProblemComment[]>(`/api/problems/${encodeURIComponent(code)}/comments`);
+  },
+
+  createProblemComment(code: string, content: string): Promise<ProblemComment> {
+    if (isMockMode()) return mockApi.createProblemComment(code, content, getStoredToken());
+    return requestJson<ProblemComment>(`/api/problems/${encodeURIComponent(code)}/comments`, {
+      method: 'POST',
+      body: JSON.stringify({ content }),
+    });
+  },
+
+  deleteProblemComment(commentId: string): Promise<void> {
+    if (isMockMode()) return mockApi.deleteProblemComment(commentId, getStoredToken());
+    return requestJson<void>(`/api/comments/${encodeURIComponent(commentId)}`, {
+      method: 'DELETE',
+    });
+  },
+
+  getProblemEditorial(code: string): Promise<ProblemEditorialResponse> {
+    if (isMockMode()) return mockApi.getProblemEditorial(code, getStoredToken());
+    return requestJson<ProblemEditorialResponse>(
+      `/api/problems/${encodeURIComponent(code)}/editorial`
+    );
+  },
+
+  getProblemAiHint(code: string, payload: AiHintRequest): Promise<AiHintResponse> {
+    if (isMockMode()) return mockApi.getProblemAiHint(code, payload, getStoredToken());
+    return requestJson<AiHintResponse>(`/api/problems/${encodeURIComponent(code)}/ai-hint`, {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    });
+  },
+
+  /**
+   * Thống kê tổng quan cho trang Quản lý (/manage):
+   * Khi chạy Live API, nếu Backend chưa triển khai `/api/manage/stats` (trả 404),
+   * tự động tổng hợp số liệu từ danh sách khóa học, bài tập và bài nộp hiện có.
+   */
+  async getManageStats(): Promise<ManageDashboardStats> {
+    if (isMockMode()) return mockApi.getManageStats(getStoredToken());
+    try {
+      return await requestJson<ManageDashboardStats>('/api/manage/stats');
+    } catch (err) {
+      if (err instanceof ApiError && err.status === 404) {
+        const [courses, problems, subsPage] = await Promise.all([
+          this.getManageCourses(),
+          this.getManageProblems(),
+          this.getSubmissions({ page: 1, pageSize: 100 }),
+        ]);
+        const verdictBreakdown: ManageDashboardStats['verdictBreakdown'] = {
+          AC: 0,
+          WA: 0,
+          TLE: 0,
+          MLE: 0,
+          RE: 0,
+          CE: 0,
+          IE: 0,
+        };
+        const languageBreakdown: ManageDashboardStats['languageBreakdown'] = {
+          cpp: 0,
+          python: 0,
+          java: 0,
+        };
+        const doneSubs = subsPage.items.filter((s) => s.status === 'Done');
+        for (const s of doneSubs) {
+          if (s.verdict) verdictBreakdown[s.verdict] = (verdictBreakdown[s.verdict] || 0) + 1;
+          languageBreakdown[s.language] = (languageBreakdown[s.language] || 0) + 1;
+        }
+        return {
+          scope: 'all',
+          totalUsers: 0,
+          totalLearners: 0,
+          totalAuthors: 0,
+          publishedCourses: courses.filter((c) => c.status === 'Published').length,
+          draftCourses: courses.filter((c) => c.status === 'Draft').length,
+          totalLessons: courses.reduce((sum, c) => sum + c.lessonCount, 0),
+          totalProblems: problems.length,
+          totalTestCases: problems.reduce((sum, p) => sum + p.allTestCases.length, 0),
+          totalSubmissions: doneSubs.length,
+          acRatePercent:
+            doneSubs.length > 0 ? Math.round((verdictBreakdown.AC / doneSubs.length) * 100) : 0,
+          verdictBreakdown,
+          languageBreakdown,
+          problemStats: problems.map((p) => {
+            const pSubs = doneSubs.filter((s) => s.problemId === p.id);
+            const acCount = pSubs.filter((s) => s.verdict === 'AC').length;
+            return {
+              problemId: p.id,
+              code: p.code,
+              title: p.title,
+              difficulty: p.difficulty,
+              submissionCount: pSubs.length,
+              acCount,
+              acRatePercent: pSubs.length > 0 ? Math.round((acCount / pSubs.length) * 100) : 0,
+            };
+          }),
+        };
+      }
+      throw err;
+    }
   },
 };

@@ -48,8 +48,9 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
     // Wait for offline Monaco Editor to mount in real browser DOM
     await expect(page.locator('.monaco-editor').first()).toBeVisible();
 
-    // Click Run -> expect sample output 8
+    // Click Run -> expect sample output 8 AND Sample Match badge
     await page.getByRole('button', { name: /Chạy thử \(Run\)/i }).click();
+    await expect(page.getByText(/Khớp hoàn toàn Ví dụ mẫu #1/i)).toBeVisible();
     await expect(page.locator('pre').filter({ hasText: '8' }).last()).toBeVisible();
 
     // Click Submit -> observe polling -> expect AC · Đúng hoàn toàn & Next Lesson CTA!
@@ -88,6 +89,9 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
     await expect(page.getByText(/Đã cập nhật vai trò/i)).toBeVisible();
 
     await page.getByRole('link', { name: 'Quản lý nội dung' }).click();
+    // Verify Analytics Dashboard tab works for Admin
+    await page.getByRole('button', { name: /Thống kê/i }).click();
+    await expect(page.getByText(/Phân bố trạng thái chấm/i)).toBeVisible();
     await page.getByRole('button', { name: /Bài tập & Test/i }).click();
     const sum2Row = page.locator('tr', { hasText: 'SUM2' });
     await sum2Row.getByRole('button', { name: /Kiểm tra đề/i }).click();
@@ -129,6 +133,9 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
     await page.goto('/login');
     await page.getByRole('button', { name: /Miz \(Tác giả\)/i }).click();
     await page.getByRole('link', { name: 'Quản lý nội dung' }).click();
+    // Verify Analytics Dashboard tab works for Admin
+    await page.getByRole('button', { name: /Thống kê/i }).click();
+    await expect(page.getByText(/Phân bố trạng thái chấm/i)).toBeVisible();
     await page.getByRole('button', { name: /Bài tập & Test/i }).click();
 
     const zip = new JSZip();
@@ -169,5 +176,41 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
     await expect(page.getByText('Đã khóa').first()).toBeVisible();
     await page.getByRole('button', { name: 'Xem code' }).first().click();
     await expect(page.getByText(/Mã nguồn đã nộp/i)).toBeVisible();
+  });
+
+  test('Scenario 5: P2 Flow — Locked Editorial before AC -> AI Hint -> Discussion -> Submit AC unlocks Editorial', async ({
+    page,
+  }) => {
+    const pageErrors: string[] = [];
+    page.on('pageerror', (err) => pageErrors.push(err.message));
+
+    await page.goto('/login');
+    await page.getByRole('button', { name: /Moi \(Người học\)/i }).click();
+    await expect(page).toHaveURL(/\/courses/);
+    await page.goto('/problems/SUM2');
+
+    // 1. Editorial is locked before AC
+    await page.getByRole('button', { name: 'Lời giải' }).click();
+    await expect(page.getByText(/Lời giải \(Editorial\) chỉ mở sau khi bạn đạt AC/i)).toBeVisible();
+
+    // 2. Request AI Hint -> displays guidance banner
+    await page.getByRole('button', { name: /Gợi ý AI/i }).click();
+    await expect(page.getByText(/Gợi ý tư duy cho bài #SUM2/i)).toBeVisible();
+
+    // 3. Post a Discussion comment
+    await page.getByRole('button', { name: /Thảo luận/i }).click();
+    await page.getByPlaceholder(/Đặt câu hỏi về đề bài/i).fill('Đã rõ hướng dùng kiểu 64-bit, cảm ơn mọi người!');
+    await page.getByRole('button', { name: 'Gửi bình luận' }).click();
+    await expect(page.getByText('Đã rõ hướng dùng kiểu 64-bit, cảm ơn mọi người!')).toBeVisible();
+
+    // 4. Submit AC solution -> Editorial unlocks immediately!
+    await page.getByRole('button', { name: /Nộp bài \(Submit\)/i }).click();
+    await expect(page.getByText(/AC · Đúng hoàn toàn/i)).toBeVisible({ timeout: 10_000 });
+
+    await page.getByRole('button', { name: /Xem lời giải mẫu/i }).click();
+    await expect(page.getByText(/Đã mở khóa lời giải của Tác giả/i)).toBeVisible();
+    await expect(page.getByText(/Phân tích & Bẫy thường gặp/i)).toBeVisible();
+
+    expect(pageErrors).toEqual([]);
   });
 });

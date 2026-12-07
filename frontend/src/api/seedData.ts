@@ -90,11 +90,20 @@ export interface StoredProblem {
   code: string;
   title: string;
   statementMarkdown: string;
+  editorialMarkdown?: string | null;
   difficulty: Difficulty;
   timeLimitMs: number;
   memoryLimitKb: number;
   tags: string[];
   isPublic: boolean;
+}
+
+export interface StoredComment {
+  id: string;
+  problemId: string;
+  userId: string;
+  content: string;
+  createdAt: string;
 }
 
 export interface StoredSubmission {
@@ -136,6 +145,7 @@ export interface MockDbState {
   submissions: StoredSubmission[];
   lessonProgress: Array<{ userId: string; lessonId: string; completedAt: string }>;
   enrollments?: Array<{ userId: string; courseId: string; enrolledAt: string }>;
+  comments?: StoredComment[];
 }
 
 export function createInitialMockDb(): MockDbState {
@@ -215,6 +225,21 @@ Không có dữ liệu vào.
 ### Kết quả (Output)
 In ra dòng chữ \`Hello, CodeForge!\`.
 `,
+      editorialMarkdown: `### Phân tích lời giải
+
+Bài toán kiểm tra thao tác xuất chuẩn cơ bản. Chỉ cần in chính xác chuỗi \`Hello, CodeForge!\` (phân biệt chữ hoa/thường và dấu chấm than).
+
+- **Độ phức tạp thời gian:** $O(1)$
+- **Độ phức tạp bộ nhớ:** $O(1)$
+
+\`\`\`cpp
+#include <iostream>
+int main() {
+    std::cout << "Hello, CodeForge!\\n";
+    return 0;
+}
+\`\`\`
+`,
     },
     {
       id: 'p-sum2',
@@ -237,6 +262,16 @@ Một dòng duy nhất chứa hai số nguyên $a$ và $b$ ($-10^{15} \\le a, b 
 
 ### Kết quả (Output)
 Một số nguyên duy nhất là tổng $a + b$.
+`,
+      editorialMarkdown: `### Phân tích & Bẫy thường gặp
+
+Với $|a|, |b| \\le 10^{15}$, tổng $|a + b|$ có thể đạt $2 \\times 10^{15}$, vượt quá giới hạn kiểu \`int\` 32-bit ($\\approx 2.14 \\times 10^9$).
+
+1. **Trong C++:** Khai báo \`long long a, b;\` (64-bit có dấu, tối đa $\\approx 9.22 \\times 10^{18}$).
+2. **Trong Java:** Dùng \`long a = sc.nextLong();\`.
+3. **Trong Python:** Kiểu \`int\` tự động mở rộng độ chính xác tùy ý nên cộng trực tiếp.
+
+- **Độ phức tạp:** Thời gian $O(1)$, Bộ nhớ $O(1)$.
 `,
     },
     {
@@ -305,6 +340,12 @@ In ra \`YES\` nếu $n$ là số nguyên tố, ngược lại in ra \`NO\`.
 
 ### Gợi ý độ phức tạp
 Chỉ cần duyệt ước từ $2$ đến $\\sqrt{n}$ với độ phức tạp $O(\\sqrt{n})$. Nếu duyệt đến $n$ sẽ bị **TLE**!
+`,
+      editorialMarkdown: `### Phân tích thuật toán $O(\\sqrt{N})$
+
+- Đặc biệt chú ý biên $n < 2$ (\`n = 0\` và \`n = 1\`) **không phải** số nguyên tố $\\Rightarrow$ in \`NO\`.
+- Nếu $n$ là hợp số, tồn tại ước $d$ sao cho $2 \\le d \\le \\sqrt{n}$. Với $n \\le 10^{12}$, $\\sqrt{n} \\le 10^6$ phép chia — chạy trong chưa đầy \`15 ms\`.
+- Dùng điều kiện lặp \`i * i <= n\` với biến \`long long i\` để tránh sai số dấu phẩy động của \`sqrt()\`.
 `,
     },
     {
@@ -783,6 +824,30 @@ Sử dụng \`unordered_map\` giúp giảm độ phức tạp từ $O(N^2)$ xu�
     { userId: 'u-l3', courseId: 'c-py', enrolledAt: '2026-12-05T12:45:00Z' },
   ];
 
+  const comments: StoredComment[] = [
+    {
+      id: 'cmt-1',
+      problemId: 'p-sum2',
+      userId: 'u-l2',
+      content: 'Mọi người nhớ dùng kiểu 64-bit (long long) nhé, mình để int bị WA ở test #3!',
+      createdAt: '2026-12-05T14:30:00Z',
+    },
+    {
+      id: 'cmt-2',
+      problemId: 'p-sum2',
+      userId: 'u-author',
+      content: 'Đúng rồi nhé, giới hạn đề lên tới 10^15 để rèn thói quen kiểm tra tràn số trước khi code.',
+      createdAt: '2026-12-05T15:00:00Z',
+    },
+    {
+      id: 'cmt-3',
+      problemId: 'p-prime',
+      userId: 'u-l3',
+      content: 'Cẩn thận trường hợp biên n = 0 và n = 1 không phải là số nguyên tố nha các bạn.',
+      createdAt: '2026-12-05T16:10:00Z',
+    },
+  ];
+
   return {
     users,
     courses,
@@ -793,5 +858,6 @@ Sử dụng \`unordered_map\` giúp giảm độ phức tạp từ $O(N^2)$ xu�
     submissions,
     lessonProgress,
     enrollments,
+    comments,
   };
 }

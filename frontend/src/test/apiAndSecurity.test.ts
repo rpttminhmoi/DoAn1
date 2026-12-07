@@ -333,4 +333,85 @@ describe('CodeForge API, Security RBAC & Judge Engine Suite', () => {
       });
     });
   });
+
+  // ==================== P2: DISCUSSION (F14), EDITORIAL (F15), AI HINT (F16) ====================
+  describe('P2 (F14, F15, F16): Discussion Moderation, Editorial AC Gate & AI Hint', () => {
+    it('allows posting comments and enforces deletion permissions (F14)', async () => {
+      const moi = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+      setStoredToken(moi.accessToken);
+
+      const initial = await apiClient.getProblemComments('SUM2');
+      expect(initial.length).toBe(2);
+
+      const created = await apiClient.createProblemComment('SUM2', 'Bài này giúp hiểu rõ tràn số 64-bit!');
+      expect(created.canDelete).toBe(true);
+
+      // Moi cannot delete Trần Quang Minh's comment (cmt-1)
+      await expect(apiClient.deleteProblemComment('cmt-1')).rejects.toMatchObject({ status: 403 });
+
+      // Moi can delete own comment
+      await apiClient.deleteProblemComment(created.id);
+      const afterOwnDelete = await apiClient.getProblemComments('SUM2');
+      expect(afterOwnDelete.length).toBe(2);
+
+      // Author of SUM2 (Miz) can moderate/delete cmt-1
+      const miz = await apiClient.login('author@bkcode.vn', 'Author@123');
+      setStoredToken(miz.accessToken);
+      await apiClient.deleteProblemComment('cmt-1');
+      const afterModDelete = await apiClient.getProblemComments('SUM2');
+      expect(afterModDelete.length).toBe(1);
+    });
+
+    it('locks Editorial before AC and unlocks after AC or for Author/Admin (F15)', async () => {
+      const moi = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+      setStoredToken(moi.accessToken);
+
+      // SUM2 is only WA for Moi -> Editorial locked (403)
+      await expect(apiClient.getProblemEditorial('SUM2')).rejects.toMatchObject({ status: 403 });
+
+      // HELLO is already AC for Moi -> Editorial unlocked
+      const helloEd = await apiClient.getProblemEditorial('HELLO');
+      expect(helloEd.editorialMarkdown).toContain('Phân tích lời giải');
+
+      // Author (Miz) can always read SUM2 editorial
+      const miz = await apiClient.login('author@bkcode.vn', 'Author@123');
+      setStoredToken(miz.accessToken);
+      const sum2Ed = await apiClient.getProblemEditorial('SUM2');
+      expect(sum2Ed.editorialMarkdown).toContain('long long');
+    });
+
+    it('provides context-aware AI Hint without leaking code blocks (F16)', async () => {
+      const moi = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+      setStoredToken(moi.accessToken);
+
+      const hint = await apiClient.getProblemAiHint('SUM2', {
+        language: 'cpp',
+        sourceCode: '#include <iostream>\nint main(){ int a,b; std::cin>>a>>b; std::cout<<a+b; }',
+      });
+      expect(hint.hintMarkdown).toContain('32-bit');
+      expect(hint.hintMarkdown).not.toContain('```');
+    });
+
+    it('aggregates Manage Dashboard Stats scoped by Admin vs Author role', async () => {
+      const learner = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+      setStoredToken(learner.accessToken);
+      await expect(apiClient.getManageStats()).rejects.toMatchObject({ status: 403 });
+
+      const miz = await apiClient.login('author@bkcode.vn', 'Author@123');
+      setStoredToken(miz.accessToken);
+      const authorStats = await apiClient.getManageStats();
+      expect(authorStats.scope).toBe('author');
+      expect(authorStats.publishedCourses).toBe(2);
+      expect(authorStats.draftCourses).toBe(0); // Draft course belongs to Author 2
+
+      const admin = await apiClient.login('admin@bkcode.vn', 'Admin@123');
+      setStoredToken(admin.accessToken);
+      const allStats = await apiClient.getManageStats();
+      expect(allStats.scope).toBe('all');
+      expect(allStats.publishedCourses).toBe(2);
+      expect(allStats.draftCourses).toBe(1);
+      expect(allStats.totalProblems).toBe(7);
+      expect(allStats.verdictBreakdown.AC).toBeGreaterThan(0);
+    });
+  });
 });
