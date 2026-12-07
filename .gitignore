@@ -15,7 +15,8 @@
 *.log
 *.tsbuildinfo
 
-# Local Reference Word Documents (Sample Reports)
+# Local Reference Word Documents & Internal Sprint Notes
 *.doc
 *.docx
 ~$*
+ke-hoach-7-ngay-web-day-code.md

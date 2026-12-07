@@ -5,7 +5,6 @@ Hệ thống học lập trình theo lộ trình khóa học (kiểu Codelearn) 
 ## Cấu trúc thư mục
 
 - `frontend/` — Ứng dụng giao diện người dùng (React 18 + Vite + TypeScript + Tailwind CSS + Monaco Editor Offline + TanStack Query).
-- `ke-hoach-7-ngay-web-day-code.md` — Tài liệu đặc tả kiến trúc, phạm vi tính năng (F1–F19), thiết kế CSDL & API contract.
 
 ## Khởi chạy nhanh phần Frontend
 
