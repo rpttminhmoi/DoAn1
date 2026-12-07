@@ -101,17 +101,60 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
   }
 
   const text = await res.text();
-  const data = text ? JSON.parse(text) : null;
-
-  if (!res.ok) {
-    throw new ApiError(
-      res.status,
-      data?.title || `Lỗi HTTP ${res.status}`,
-      data?.detail || data?.message || data?.title || 'Đã xảy ra lỗi khi gọi máy chủ API.',
-      data?.errors
-    );
+  let data: unknown = null;
+  let parseFailed = false;
+  if (text) {
+    try {
+      data = JSON.parse(text);
+    } catch {
+      // Proxies and development servers sometimes return plain text or HTML
+      // instead of the API's normal ProblemDetails JSON response.
+      parseFailed = true;
+      data = null;
+    }
   }
 
+  const problem =
+    data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
+
+  if (!res.ok) {
+    const title = typeof problem?.title === 'string' ? problem.title : `Lỗi HTTP ${res.status}`;
+    const errors =
+      problem?.errors && typeof problem.errors === 'object'
+        ? (problem.errors as Record<string, string[]>)
+        : undefined;
+    const firstFieldError = errors
+      ? Object.values(errors)
+          .flat()
+          .find((msg): msg is string => typeof msg === 'string' && msg.trim().length > 0)
+      : undefined;
+    const plainFallback =
+      parseFailed && text.trim()
+        ? text
+            .replace(/<[^>]+>/g, ' ')
+            .replace(/\s+/g, ' ')
+            .trim()
+            .slice(0, 300)
+        : undefined;
+
+    const detail =
+      (typeof problem?.detail === 'string' && problem.detail) ||
+      (typeof problem?.message === 'string' && problem.message) ||
+      firstFieldError ||
+      plainFallback ||
+      title;
+
+    throw new ApiError(res.status, title, detail, errors);
+  }
+
+  if (!text) return undefined as T;
+  if (parseFailed) {
+    throw new ApiError(
+      res.status,
+      'Phản hồi API không hợp lệ',
+      'Máy chủ trả dữ liệu không phải JSON (kiểm tra lại cấu hình proxy /api hoặc địa chỉ Backend).'
+    );
+  }
   return data as T;
 }
 

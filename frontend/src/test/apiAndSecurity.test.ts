@@ -414,4 +414,78 @@ describe('CodeForge API, Security RBAC & Judge Engine Suite', () => {
       expect(allStats.verdictBreakdown.AC).toBeGreaterThan(0);
     });
   });
+
+  // ==================== LIVE API HTTP TRANSPORT & NON-JSON DEFENSIVE HANDLING ====================
+  describe('Live API HTTP Client (ProblemDetails, Non-JSON Proxy Errors & Invalid Payloads)', () => {
+    it('preserves plain-text / HTML error message when Live API returns non-JSON 502 error', async () => {
+      setApiMode('live');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response('<html><body><h1>502 Bad Gateway</h1><p>Backend offline</p></body></html>', {
+          status: 502,
+          headers: { 'Content-Type': 'text/html' },
+        })
+      );
+
+      await expect(apiClient.getCourses()).rejects.toMatchObject({
+        status: 502,
+        message: '502 Bad Gateway Backend offline',
+      });
+      fetchSpy.mockRestore();
+    });
+
+    it('extracts field message from ASP.NET ValidationProblemDetails when detail is omitted', async () => {
+      setApiMode('live');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(
+          JSON.stringify({
+            title: 'One or more validation errors occurred.',
+            status: 400,
+            errors: {
+              Email: ['Email không đúng định dạng chuẩn.'],
+            },
+          }),
+          {
+            status: 400,
+            headers: { 'Content-Type': 'application/problem+json' },
+          }
+        )
+      );
+
+      await expect(apiClient.login('bad-email', '123456')).rejects.toMatchObject({
+        status: 400,
+        message: 'Email không đúng định dạng chuẩn.',
+      });
+      fetchSpy.mockRestore();
+    });
+
+    it('throws clear ApiError when 200 OK response body is HTML instead of JSON', async () => {
+      setApiMode('live');
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response('<!doctype html><html><body>SPA Fallback</body></html>', {
+          status: 200,
+          headers: { 'Content-Type': 'text/html' },
+        })
+      );
+
+      await expect(apiClient.getCourses()).rejects.toMatchObject({
+        status: 200,
+        message: expect.stringContaining('không phải JSON'),
+      });
+      fetchSpy.mockRestore();
+    });
+
+    it('accepts valid JSON null and 204 No Content without false parse error', async () => {
+      setApiMode('live');
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(new Response(null, { status: 204 }))
+        .mockResolvedValueOnce(
+          new Response('null', { status: 200, headers: { 'Content-Type': 'application/json' } })
+        );
+
+      await expect(apiClient.deleteCourse('c-1')).resolves.toBeUndefined();
+      await expect(apiClient.getCourses()).resolves.toBeNull();
+      fetchSpy.mockRestore();
+    });
+  });
 });
