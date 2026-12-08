@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query';
 import { Award, Medal, Trophy } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, getUserErrorMessage } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
-import { Card, RoleBadge } from '@/components/ui/primitives';
+import { Button, Card, RoleBadge } from '@/components/ui/primitives';
 import { formatDateTime } from '@/lib/utils';
 
 export function LeaderboardPage() {
   const { user } = useAuth();
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ['leaderboard', 1],
     queryFn: () => apiClient.getLeaderboard(1, 50),
   });
@@ -78,6 +78,21 @@ export function LeaderboardPage() {
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
                     Đang tải bảng xếp hạng...
+                  </td>
+                </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-12 text-center space-y-2">
+                    <p role="alert" className="text-sm text-slate-700 dark:text-slate-300">
+                      {getUserErrorMessage(
+                        error,
+                        'Không tải được bảng xếp hạng.',
+                        'Bảng xếp hạng đang được cập nhật ở phía Backend.'
+                      )}
+                    </p>
+                    <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+                      Tải lại
+                    </Button>
                   </td>
                 </tr>
               ) : items.length === 0 ? (

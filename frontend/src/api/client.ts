@@ -41,6 +41,24 @@ import type {
 
 const TOKEN_STORAGE_KEY = 'codeforge_access_token';
 const MODE_STORAGE_KEY = 'codeforge_api_mode';
+const GUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export const AUTH_UNAUTHORIZED_EVENT = 'codeforge:unauthorized';
+
+export function isEndpointUnavailableError(err: unknown): boolean {
+  return err instanceof ApiError && err.status === 404;
+}
+
+export function getUserErrorMessage(
+  err: unknown,
+  fallback: string,
+  notReadyMessage?: string
+): string {
+  if (notReadyMessage && isEndpointUnavailableError(err)) {
+    return notReadyMessage;
+  }
+  return err instanceof Error && err.message ? err.message : fallback;
+}
 
 export function getStoredToken(): string | null {
   return localStorage.getItem(TOKEN_STORAGE_KEY);
@@ -67,10 +85,13 @@ export function setApiMode(mode: 'mock' | 'live'): void {
 
 /**
  * Kiểm tra cờ bật/tắt nhóm tính năng mở rộng P2 (F14 Thảo luận, F15 Editorial, F16 AI Hint).
- * Mặc định bật (`true`), có thể tắt nhanh bằng `VITE_ENABLE_P2=false` trong `.env`.
+ * - Ở chế độ Mock: mặc định bật (`true`), tắt bằng `VITE_ENABLE_P2=false`.
+ * - Ở chế độ Live: mặc định tắt (`false`) vì Backend chưa triển khai P2, chỉ bật nếu đặt `VITE_ENABLE_P2=true`.
  */
 export function isP2Enabled(): boolean {
-  return import.meta.env.VITE_ENABLE_P2 !== 'false';
+  if (import.meta.env.VITE_ENABLE_P2 === 'false') return false;
+  if (!isMockMode()) return import.meta.env.VITE_ENABLE_P2 === 'true';
+  return true;
 }
 
 const API_BASE = (import.meta.env.VITE_API_BASE_URL || '').replace(/\/$/, '');
@@ -118,6 +139,18 @@ async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
     data && typeof data === 'object' ? (data as Record<string, unknown>) : null;
 
   if (!res.ok) {
+    if (
+      res.status === 401 &&
+      token &&
+      !path.startsWith('/api/auth/login') &&
+      !path.startsWith('/api/auth/register')
+    ) {
+      setStoredToken(null);
+      if (typeof window !== 'undefined') {
+        window.dispatchEvent(new Event(AUTH_UNAUTHORIZED_EVENT));
+      }
+    }
+
     const title = typeof problem?.title === 'string' ? problem.title : `Lỗi HTTP ${res.status}`;
     const errors =
       problem?.errors && typeof problem.errors === 'object'
@@ -223,7 +256,8 @@ export const apiClient = {
 
   getProblemByCode(code: string, lessonId?: string | null): Promise<ProblemDetail> {
     if (isMockMode()) return mockApi.getProblemByCode(code, getStoredToken(), lessonId);
-    const qs = lessonId ? `?lessonId=${encodeURIComponent(lessonId)}` : '';
+    const validLessonId = lessonId && GUID_REGEX.test(lessonId) ? lessonId : null;
+    const qs = validLessonId ? `?lessonId=${encodeURIComponent(validLessonId)}` : '';
     return requestJson<ProblemDetail>(`/api/problems/${encodeURIComponent(code)}${qs}`);
   },
 

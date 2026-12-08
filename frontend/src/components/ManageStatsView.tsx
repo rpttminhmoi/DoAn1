@@ -7,8 +7,8 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { BarChart3, BookOpen, CheckCircle2, Code2, Cpu, Users } from 'lucide-react';
-import { apiClient } from '@/api/client';
-import { Card, DifficultyBadge, ProgressBar } from '@/components/ui/primitives';
+import { apiClient, getUserErrorMessage } from '@/api/client';
+import { Button, Card, DifficultyBadge, ProgressBar } from '@/components/ui/primitives';
 import type { ProgrammingLanguage, Verdict } from '@/types/api';
 
 const VERDICT_META: Array<{ key: Verdict; label: string; barClass: string; badgeClass: string }> = [
@@ -57,16 +57,33 @@ const LANG_META: Array<{ key: ProgrammingLanguage; label: string }> = [
 ];
 
 export function ManageStatsView() {
-  const { data: stats, isLoading } = useQuery({
+  const { data: stats, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ['manage-stats'],
     queryFn: () => apiClient.getManageStats(),
   });
 
-  if (isLoading || !stats) {
+  if (isLoading) {
     return (
       <div className="py-16 text-center text-sm text-slate-500">
         Đang tổng hợp dữ liệu thống kê...
       </div>
+    );
+  }
+
+  if (error || !stats) {
+    return (
+      <Card className="p-8 text-center space-y-3">
+        <p role="alert" className="text-sm text-slate-700 dark:text-slate-300">
+          {getUserErrorMessage(
+            error,
+            'Không tải được dữ liệu thống kê.',
+            'API thống kê quản trị đang chờ Backend triển khai.'
+          )}
+        </p>
+        <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+          Tải lại
+        </Button>
+      </Card>
     );
   }
 

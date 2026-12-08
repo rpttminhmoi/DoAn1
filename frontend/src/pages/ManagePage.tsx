@@ -23,7 +23,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, getUserErrorMessage } from '@/api/client';
 import { STARTER_CODE } from '@/api/seedData';
 import { useAuth } from '@/context/AuthContext';
 import { CodeEditor } from '@/components/CodeEditor';
@@ -125,7 +125,11 @@ export function ManagePage() {
   const [validateCode, setValidateCode] = useState<string>(STARTER_CODE.cpp);
   const [validateResult, setValidateResult] = useState<ValidateSolutionResponse | null>(null);
 
-  const { data: courses = [] } = useQuery({
+  const {
+    data: courses = [],
+    isLoading: coursesLoading,
+    error: coursesError,
+  } = useQuery({
     queryKey: ['manage-courses'],
     queryFn: () => apiClient.getManageCourses(),
   });
@@ -136,13 +140,17 @@ export function ManagePage() {
     enabled: Boolean(selectedCourseId),
   });
 
-  const { data: courseLearners = [] } = useQuery({
+  const { data: courseLearners = [], error: learnersError } = useQuery({
     queryKey: ['manage-course-learners', selectedCourseId],
     queryFn: () => apiClient.getCourseLearners(selectedCourseId!),
     enabled: Boolean(selectedCourseId),
   });
 
-  const { data: problems = [] } = useQuery({
+  const {
+    data: problems = [],
+    isLoading: problemsLoading,
+    error: problemsError,
+  } = useQuery({
     queryKey: ['manage-problems'],
     queryFn: () => apiClient.getManageProblems(),
   });
@@ -293,7 +301,14 @@ export function ManagePage() {
         sourceCode: validateCode,
       }),
     onSuccess: (res) => setValidateResult(res),
-    onError: (err) => setFeedback(err instanceof Error ? err.message : 'Lỗi khi chấm lời giải mẫu.'),
+    onError: (err) =>
+      setFeedback(
+        getUserErrorMessage(
+          err,
+          'Lỗi khi chấm lời giải mẫu.',
+          'Tính năng chấm kiểm tra lời giải mẫu đang chờ Backend triển khai.'
+        )
+      ),
   });
 
   const openNewCourseModal = () => {
@@ -478,7 +493,24 @@ export function ManagePage() {
             </div>
 
             <div className="space-y-3">
-              {courses.map((c) => {
+              {coursesLoading ? (
+                <Card className="p-6 text-center text-xs text-slate-500">Đang tải khóa học quản lý...</Card>
+              ) : coursesError ? (
+                <Card className="p-6 text-center">
+                  <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
+                    {getUserErrorMessage(
+                      coursesError,
+                      'Không tải được danh sách khóa học quản lý.',
+                      'API quản lý khóa học (/api/manage/courses) đang chờ Backend triển khai.'
+                    )}
+                  </p>
+                </Card>
+              ) : courses.length === 0 ? (
+                <Card className="p-6 text-center text-xs text-slate-500">
+                  Chưa có khóa học nào. Bấm "Tạo khóa học" để bắt đầu.
+                </Card>
+              ) : (
+                courses.map((c) => {
                 const selected = c.id === selectedCourseId;
                 return (
                   <Card
@@ -545,7 +577,8 @@ export function ManagePage() {
                     </div>
                   </Card>
                 );
-              })}
+              })
+              )}
             </div>
           </div>
 
@@ -698,7 +731,15 @@ export function ManagePage() {
                     Người học đã đăng ký khóa này ({courseLearners.length})
                   </h3>
 
-                  {courseLearners.length === 0 ? (
+                  {learnersError ? (
+                    <p role="alert" className="text-xs text-slate-500">
+                      {getUserErrorMessage(
+                        learnersError,
+                        'Không tải được danh sách học viên.',
+                        'Tính năng theo dõi học viên đăng ký khóa đang chờ Backend triển khai.'
+                      )}
+                    </p>
+                  ) : courseLearners.length === 0 ? (
                     <p className="text-xs text-slate-500">Chưa có người học nào đăng ký khóa học này.</p>
                   ) : (
                     <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800">
@@ -796,7 +837,26 @@ export function ManagePage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100 dark:divide-slate-800">
-                  {problems.map((p) => (
+                  {problemsLoading ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-10 text-center text-xs text-slate-500">
+                        Đang tải bài tập quản lý...
+                      </td>
+                    </tr>
+                  ) : problemsError ? (
+                    <tr>
+                      <td colSpan={7} className="px-4 py-10 text-center">
+                        <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
+                          {getUserErrorMessage(
+                            problemsError,
+                            'Không tải được danh sách bài tập quản lý.',
+                            'API quản lý bài tập (/api/manage/problems) đang chờ Backend triển khai.'
+                          )}
+                        </p>
+                      </td>
+                    </tr>
+                  ) : (
+                    problems.map((p) => (
                     <tr key={p.id} className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40">
                       <td className="px-4 py-3.5 font-mono font-bold text-indigo-600 dark:text-indigo-400">
                         {p.code}
@@ -863,7 +923,8 @@ export function ManagePage() {
                         </div>
                       </td>
                     </tr>
-                  ))}
+                  ))
+                  )}
                 </tbody>
               </table>
             </div>

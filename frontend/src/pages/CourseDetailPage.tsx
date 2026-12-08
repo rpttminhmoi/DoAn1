@@ -12,7 +12,7 @@ import {
   UserCheck,
   Video,
 } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, getUserErrorMessage } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { Button, Card, ProgressBar } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
@@ -74,7 +74,7 @@ export function CourseDetailPage() {
       {/* Course Header */}
       <Card className="p-6 sm:p-8 bg-gradient-to-br from-white to-indigo-50/40 dark:from-slate-900 dark:to-indigo-950/20">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
-          <div className="space-y-3 max-w-2xl">
+          <div className="flex-1 min-w-0 space-y-3 max-w-2xl">
             <div className="flex flex-wrap items-center gap-2">
               <span className="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-indigo-100 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300">
                 {course.level === 'Beginner' ? 'Cơ bản' : course.level === 'Intermediate' ? 'Trung cấp' : 'Nâng cao'}
@@ -85,8 +85,8 @@ export function CourseDetailPage() {
                 </span>
               )}
               {course.sequentialLock && (
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
-                  <Lock className="w-3 h-3" /> Mở khóa tuần tự
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold whitespace-nowrap bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300">
+                  <Lock className="w-3 h-3 shrink-0" /> Mở khóa tuần tự
                 </span>
               )}
               <span className="text-xs text-slate-500">Tác giả: {course.ownerName}</span>
@@ -98,7 +98,7 @@ export function CourseDetailPage() {
             </p>
           </div>
 
-          <div className="w-full md:w-76 shrink-0 p-4 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
+          <div className="w-full md:w-80 shrink-0 p-4 rounded-xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-3">
             <div className="flex items-center justify-between text-xs">
               <span className="text-slate-500 font-medium">Tiến độ của bạn</span>
               <span className="font-bold text-indigo-600 dark:text-indigo-400">
@@ -127,7 +127,11 @@ export function CourseDetailPage() {
 
             {enrollMutation.error && (
               <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
-                {enrollMutation.error.message}
+                {getUserErrorMessage(
+                  enrollMutation.error,
+                  'Không thể đăng ký khóa học.',
+                  'Tính năng đăng ký khóa học chưa được bật trên Backend.'
+                )}
               </p>
             )}
 

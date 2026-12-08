@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
-import { isMockMode, setApiMode } from '@/api/client';
+import { isMockMode, setApiMode, setStoredToken } from '@/api/client';
 import { resetMockDb } from '@/api/mockEngine';
 import { Button, RoleBadge } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
@@ -48,6 +48,7 @@ export function AppLayout() {
 
   const handleToggleApiMode = () => {
     const next = mock ? 'live' : 'mock';
+    setStoredToken(null);
     setApiMode(next);
     window.location.reload();
   };

@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import App from '@/App';
 import { RunOutputDiff } from '@/components/RunOutputDiff';
 import { apiClient, setApiMode, setStoredToken } from '@/api/client';
-import { resetMockDb } from '@/api/mockEngine';
+import { ApiError, resetMockDb } from '@/api/mockEngine';
 
 describe('CodeForge Full UI & Routing Integration Suite', () => {
   beforeEach(() => {
@@ -166,5 +166,58 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
     expect(screen.getByText(/Lệch kết quả với Ví dụ mẫu #1 \(khác từ dòng 2\)/i)).toBeInTheDocument();
     expect(screen.getByText('Output của bạn')).toBeInTheDocument();
     expect(screen.getByText('Output mẫu #1')).toBeInTheDocument();
+  });
+
+  it('shows AC requirement notice on LessonPage when completeLesson returns { completed: false }', async () => {
+    const user = userEvent.setup();
+    const { accessToken } = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+    setStoredToken(accessToken);
+
+    const completeSpy = vi.spyOn(apiClient, 'completeLesson').mockResolvedValue({ completed: false });
+    try {
+      window.history.pushState({}, '', '/lessons/l-cpp-2');
+      render(<App />);
+
+      const advanceBtn = await screen.findByRole('button', { name: /Hoàn thành & Qua bài tiếp/i });
+      await user.click(advanceBtn);
+
+      expect(
+        await screen.findByText(/Cần nộp bài tập đính kèm đạt AC trước khi mở khóa bài học tiếp theo/i)
+      ).toBeInTheDocument();
+      expect(window.location.pathname).toBe('/lessons/l-cpp-2');
+    } finally {
+      completeSpy.mockRestore();
+    }
+  });
+
+  it('renders graceful 404 fallback UI on ProfilePage and LeaderboardPage', async () => {
+    const { accessToken } = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+    setStoredToken(accessToken);
+
+    const profileSpy = vi
+      .spyOn(apiClient, 'getMyProfile')
+      .mockRejectedValue(new ApiError(404, 'Not Found'));
+    const boardSpy = vi
+      .spyOn(apiClient, 'getLeaderboard')
+      .mockRejectedValue(new ApiError(404, 'Not Found'));
+
+    try {
+      window.history.pushState({}, '', '/profile');
+      const { unmount } = render(<App />);
+      expect(
+        await screen.findByText(/Thống kê hồ sơ chi tiết đang chờ Backend hoàn thiện/i)
+      ).toBeInTheDocument();
+      expect(screen.getByRole('heading', { name: 'Moi (Learner)' })).toBeInTheDocument();
+      unmount();
+
+      window.history.pushState({}, '', '/leaderboard');
+      render(<App />);
+      expect(
+        await screen.findByText(/Bảng xếp hạng đang được cập nhật ở phía Backend/i)
+      ).toBeInTheDocument();
+    } finally {
+      profileSpy.mockRestore();
+      boardSpy.mockRestore();
+    }
   });
 });
