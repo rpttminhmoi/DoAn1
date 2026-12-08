@@ -1,16 +1,22 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { ArrowRight, BookOpen, CheckCircle2, Code2, Cpu, Shield, Trophy } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, getUserErrorMessage } from '@/api/client';
 import { Button, Card, ProgressBar } from '@/components/ui/primitives';
 
 export function HomePage() {
-  const { data: courses = [] } = useQuery({
+  const {
+    data: courses = [],
+    isLoading: coursesLoading,
+    error: coursesError,
+    isFetching: coursesFetching,
+    refetch: refetchCourses,
+  } = useQuery({
     queryKey: ['courses'],
     queryFn: () => apiClient.getCourses(),
   });
 
-  const { data: leaderboard } = useQuery({
+  const { data: leaderboard, error: leaderboardError } = useQuery({
     queryKey: ['leaderboard', 1],
     queryFn: () => apiClient.getLeaderboard(1, 5),
   });
@@ -116,8 +122,20 @@ int main() {
             </Link>
           </div>
 
-          <div className="grid sm:grid-cols-2 gap-4">
-            {courses.map((course) => (
+          {coursesLoading ? (
+            <Card className="p-8 text-center text-sm text-slate-500">Đang tải danh sách khóa học...</Card>
+          ) : coursesError ? (
+            <Card className="p-8 text-center space-y-3">
+              <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+                {getUserErrorMessage(coursesError, 'Không kết nối được tới máy chủ khóa học.')}
+              </p>
+              <Button variant="outline" size="sm" disabled={coursesFetching} onClick={() => void refetchCourses()}>
+                Tải lại
+              </Button>
+            </Card>
+          ) : (
+            <div className="grid sm:grid-cols-2 gap-4">
+              {courses.map((course) => (
               <Card key={course.id} className="p-5 flex flex-col justify-between hover:border-indigo-400 transition-colors">
                 <div>
                   <div className="flex items-center justify-between gap-2 mb-2">
@@ -151,8 +169,9 @@ int main() {
                   </Link>
                 </div>
               </Card>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
 
         <div className="lg:col-span-4 space-y-4">
@@ -167,22 +186,30 @@ int main() {
           </div>
 
           <Card className="divide-y divide-slate-100 dark:divide-slate-800">
-            {leaderboard?.items.map((entry) => (
-              <div key={entry.userId} className="px-4 py-3.5 flex items-center justify-between gap-3">
-                <div className="flex items-center gap-3">
-                  <span className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-slate-200">
-                    #{entry.rank}
-                  </span>
-                  <div>
-                    <div className="text-sm font-semibold text-slate-900 dark:text-white">{entry.displayName}</div>
-                    <div className="text-xs text-slate-500">{entry.totalSubmissions} lượt nộp</div>
-                  </div>
-                </div>
-                <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
-                  {entry.solvedCount} bài AC
-                </span>
+            {leaderboardError || !leaderboard?.items?.length ? (
+              <div className="p-5 text-xs text-slate-500 text-center">
+                {leaderboardError
+                  ? 'Bảng xếp hạng sẽ hiển thị sau khi Backend kích hoạt tính năng chấm bài.'
+                  : 'Chưa có dữ liệu bảng xếp hạng.'}
               </div>
-            ))}
+            ) : (
+              leaderboard.items.map((entry) => (
+                <div key={entry.userId} className="px-4 py-3.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-3">
+                    <span className="w-7 h-7 rounded-full bg-slate-100 dark:bg-slate-800 flex items-center justify-center text-xs font-bold text-slate-700 dark:text-slate-200">
+                      #{entry.rank}
+                    </span>
+                    <div>
+                      <div className="text-sm font-semibold text-slate-900 dark:text-white">{entry.displayName}</div>
+                      <div className="text-xs text-slate-500">{entry.totalSubmissions} lượt nộp</div>
+                    </div>
+                  </div>
+                  <span className="px-2.5 py-1 rounded-lg bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 text-xs font-bold">
+                    {entry.solvedCount} bài AC
+                  </span>
+                </div>
+              ))
+            )}
           </Card>
 
           <Card className="p-4 bg-slate-900 text-slate-100 border-slate-800">

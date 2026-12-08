@@ -1,0 +1,117 @@
+using System.Linq.Expressions;
+using CodeForge.Application.Abstractions;
+using CodeForge.Application.Common;
+using CodeForge.Application.Common.Exceptions;
+using CodeForge.Application.Courses.Dtos;
+using CodeForge.Domain.Entities;
+using CodeForge.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace CodeForge.Application.Courses;
+
+/// <summary>Read-only course endpoints for learners and guests.</summary>
+public class CourseService(IAppDbContext db, ICurrentUser currentUser)
+{
+    /// <summary>Projection without per-user progress; progress is added afterwards.</summary>
+    private static readonly Expression<Func<Course, CourseListItem>> ToListItem = c => new CourseListItem
+    {
+        Id = c.Id,
+        OwnerId = c.OwnerId,
+        OwnerName = c.Owner.DisplayName,
+        Slug = c.Slug,
+        Title = c.Title,
+        Description = c.Description,
+        Level = c.Level,
+        ThumbnailUrl = c.ThumbnailUrl,
+        Status = c.Status,
+        OrderIndex = c.OrderIndex,
+        ChapterCount = c.Chapters.Count,
+        LessonCount = c.Chapters.SelectMany(ch => ch.Lessons).Count(),
+        SequentialLock = c.SequentialLock,
+    };
+
+    public async Task<IReadOnlyList<CourseListItem>> GetPublishedAsync(CancellationToken ct)
+    {
+        var courses = await db.Courses.AsNoTracking()
+            .Where(c => c.Status == CourseStatus.Published)
+            .OrderBy(c => c.OrderIndex)
+            .Select(ToListItem)
+            .ToListAsync(ct);
+
+        if (currentUser.Id is not { } userId || courses.Count == 0)
+            return courses;
+
+        var courseIds = courses.Select(c => c.Id).ToList();
+        var lessons = await db.Lessons.AsNoTracking()
+            .Where(l => courseIds.Contains(l.Chapter.CourseId))
+            .Select(l => new { l.Id, l.ProblemId, l.Chapter.CourseId })
+            .ToListAsync(ct);
+
+        var completed = await CourseOutline.GetCompletedLessonIdsAsync(
+            db, userId, lessons.Select(l => (l.Id, l.ProblemId)).ToList(), ct);
+        var completedByCourse = lessons
+            .Where(l => completed.Contains(l.Id))
+            .GroupBy(l => l.CourseId)
+            .ToDictionary(g => g.Key, g => g.Count());
+
+        var enrolled = await db.Enrollments.AsNoTracking()
+            .Where(e => e.UserId == userId && courseIds.Contains(e.CourseId))
+            .Select(e => e.CourseId)
+            .ToListAsync(ct);
+
+        return courses
+            .Select(c => WithProgress(c, completedByCourse.GetValueOrDefault(c.Id), enrolled.Contains(c.Id)))
+            .ToList();
+    }
+
+    /// <summary>Draft courses are visible only to their owner and Admin; everyone else gets 404.</summary>
+    public async Task<CourseDetailResponse> GetBySlugAsync(string slug, CancellationToken ct)
+    {
+        var summary = await db.Courses.AsNoTracking()
+            .Where(c => c.Slug == slug)
+            .Select(ToListItem)
+            .FirstOrDefaultAsync(ct);
+
+        if (summary is null || (summary.Status != CourseStatus.Published && !currentUser.CanEdit(summary.OwnerId)))
+            throw new NotFoundException(ErrorMessages.CourseNotFound);
+
+        var chapters = await db.Chapters.AsNoTracking()
+            .Where(ch => ch.CourseId == summary.Id)
+            .OrderBy(ch => ch.OrderIndex)
+            .Select(ch => new { ch.Id, ch.Title, ch.OrderIndex })
+            .ToListAsync(ct);
+
+        var lessons = await CourseOutline.GetLessonsAsync(db, summary.Id, ct);
+        var completed = await CourseOutline.GetCompletedLessonIdsAsync(db, currentUser.Id, lessons, ct);
+        var locked = summary.SequentialLock && !currentUser.CanEdit(summary.OwnerId)
+            ? CourseOutline.GetLockedLessonIds(lessons, completed)
+            : [];
+
+        var isEnrolled = currentUser.Id is { } userId
+            && await db.Enrollments.AnyAsync(e => e.UserId == userId && e.CourseId == summary.Id, ct);
+
+        var lessonsByChapter = lessons.ToLookup(l => l.ChapterId);
+        var chapterResponses = chapters
+            .Select(ch => new ChapterResponse(
+                ch.Id,
+                summary.Id,
+                ch.Title,
+                ch.OrderIndex,
+                lessonsByChapter[ch.Id]
+                    .Select(l => new LessonListItem(
+                        l.Id, l.ChapterId, l.Title, l.VideoUrl, l.ProblemId, l.ProblemCode, l.ProblemTitle,
+                        l.OrderIndex, completed.Contains(l.Id), locked.Contains(l.Id)))
+                    .ToList()))
+            .ToList();
+
+        return new CourseDetailResponse(WithProgress(summary, completed.Count, isEnrolled), chapterResponses);
+    }
+
+    private static CourseListItem WithProgress(CourseListItem course, int completedLessons, bool isEnrolled) =>
+        course with
+        {
+            CompletedLessons = completedLessons,
+            ProgressPercent = CourseOutline.ProgressPercent(completedLessons, course.LessonCount),
+            IsEnrolled = isEnrolled,
+        };
+}

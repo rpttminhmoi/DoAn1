@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpen, CheckCircle2, Code2, Flame, Send, User as UserIcon } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, getUserErrorMessage, isEndpointUnavailableError } from '@/api/client';
+import { useAuth } from '@/context/AuthContext';
 import {
+  Button,
   Card,
   DifficultyBadge,
   ProgressBar,
@@ -18,13 +20,63 @@ const LANG_LABELS: Record<ProgrammingLanguage, string> = {
 };
 
 export function ProfilePage() {
-  const { data: profile, isLoading } = useQuery({
+  const { user: authUser } = useAuth();
+  const {
+    data: profile,
+    isLoading,
+    error,
+    isFetching,
+    refetch,
+  } = useQuery({
     queryKey: ['my-profile'],
     queryFn: () => apiClient.getMyProfile(),
   });
 
-  if (isLoading || !profile) {
+  if (isLoading) {
     return <div className="py-16 text-center text-sm text-slate-500">Đang tải hồ sơ người dùng...</div>;
+  }
+
+  if (error || !profile) {
+    const isNotReady = isEndpointUnavailableError(error);
+    return (
+      <div className="max-w-3xl mx-auto px-4 sm:px-6 py-10 space-y-6">
+        {isNotReady && authUser && (
+          <Card className="p-6 flex items-center gap-4">
+            <div className="w-14 h-14 rounded-2xl bg-gradient-to-br from-indigo-600 to-emerald-500 text-white flex items-center justify-center shrink-0">
+              <UserIcon className="w-7 h-7" />
+            </div>
+            <div>
+              <div className="flex items-center gap-2">
+                <h1 className="text-xl font-bold text-slate-900 dark:text-white">{authUser.displayName}</h1>
+                <RoleBadge role={authUser.role} />
+              </div>
+              <p className="text-sm text-slate-500 font-mono">{authUser.email}</p>
+            </div>
+          </Card>
+        )}
+
+        <Card className="p-6 text-center space-y-3">
+          <p role="alert" className="text-sm text-slate-700 dark:text-slate-300">
+            {getUserErrorMessage(
+              error,
+              'Không tải được hồ sơ người dùng.',
+              'Thống kê hồ sơ chi tiết đang chờ Backend hoàn thiện.'
+            )}
+          </p>
+          <div className="flex items-center justify-center gap-2">
+            <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+              Tải lại
+            </Button>
+            <Link to="/courses">
+              <Button size="sm">Về khóa học</Button>
+            </Link>
+            <Link to="/problems">
+              <Button variant="secondary" size="sm">Kho bài tập</Button>
+            </Link>
+          </div>
+        </Card>
+      </div>
+    );
   }
 
   const acRate =

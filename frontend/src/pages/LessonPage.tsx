@@ -4,7 +4,7 @@
  * - Thanh điều hướng nhanh ở đầu trang + thẻ chuyển Bài trước / Bài tiếp theo ở cuối bài (hỗ trợ phím tắt Alt + ←/→).
  * - Tự động đánh dấu hoàn thành bài hiện tại khi người học bấm "Hoàn thành & Qua bài tiếp theo".
  */
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -29,6 +29,11 @@ export function LessonPage() {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
+  const [completionNotice, setCompletionNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    setCompletionNotice(null);
+  }, [id]);
 
   const { data: lesson, isLoading, error } = useQuery({
     queryKey: ['lesson', id],
@@ -51,21 +56,46 @@ export function LessonPage() {
 
   const completeMutation = useMutation({
     mutationFn: () => apiClient.completeLesson(id),
-    onSuccess: () => {
+    onSuccess: (res) => {
       invalidateCourseProgress();
+      if (!res.completed) {
+        setCompletionNotice('Bài học này có bài tập đính kèm. Hãy nộp bài tập đạt AC để hoàn thành bài học.');
+      } else {
+        setCompletionNotice(null);
+      }
+    },
+    onError: (err) => {
+      setCompletionNotice(err instanceof Error ? err.message : 'Không thể cập nhật tiến độ bài học.');
     },
   });
 
   const completeAndAdvanceMutation = useMutation({
-    mutationFn: async (nextId: string) => {
+    mutationFn: async (nextId: string): Promise<{ nextId: string; blockedByProblem: boolean }> => {
       if (!lesson?.isCompleted) {
-        await apiClient.completeLesson(id);
+        const res = await apiClient.completeLesson(id);
+        if (!res.completed) {
+          const isSequential =
+            course?.sequentialLock ??
+            (lesson?.courseSlug
+              ? (await apiClient.getCourseBySlug(lesson.courseSlug)).sequentialLock
+              : false);
+          if (isSequential) {
+            return { nextId, blockedByProblem: true };
+          }
+        }
       }
-      return nextId;
+      return { nextId, blockedByProblem: false };
     },
-    onSuccess: (nextId) => {
+    onSuccess: ({ nextId, blockedByProblem }) => {
       invalidateCourseProgress();
+      if (blockedByProblem) {
+        setCompletionNotice('Cần nộp bài tập đính kèm đạt AC trước khi mở khóa bài học tiếp theo.');
+        return;
+      }
       navigate(`/lessons/${nextId}`);
+    },
+    onError: (err) => {
+      setCompletionNotice(err instanceof Error ? err.message : 'Không thể chuyển sang bài tiếp theo.');
     },
   });
 
@@ -282,6 +312,23 @@ export function LessonPage() {
                 </Button>
               )}
             </div>
+
+            {completionNotice && (
+              <div
+                role="status"
+                className="px-4 py-3 rounded-xl border border-amber-200 dark:border-amber-800 bg-amber-50/80 dark:bg-amber-950/40 text-xs sm:text-sm text-amber-800 dark:text-amber-200 flex flex-wrap items-center justify-between gap-2"
+              >
+                <span>{completionNotice}</span>
+                {lesson.problemCode && (
+                  <Link
+                    to={`/problems/${lesson.problemCode}?lesson=${lesson.id}`}
+                    className="font-semibold text-indigo-700 dark:text-indigo-300 hover:underline shrink-0"
+                  >
+                    Làm bài {lesson.problemCode} →
+                  </Link>
+                )}
+              </div>
+            )}
 
             {embedUrl && (
               <div className="aspect-video w-full rounded-xl overflow-hidden border border-slate-200 dark:border-slate-800 bg-slate-950">

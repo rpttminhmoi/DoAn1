@@ -7,7 +7,7 @@ import { useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { Code2, Eye, Lock, Search } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, getUserErrorMessage } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { CodeEditor } from '@/components/CodeEditor';
 import {
@@ -39,7 +39,7 @@ export function SubmissionsPage() {
         page,
         pageSize: 12,
       }),
-    refetchInterval: 3000,
+    refetchInterval: (query) => (query.state.error ? false : 3000),
   });
 
   const {
@@ -142,7 +142,11 @@ export function SubmissionsPage() {
                 <tr>
                   <td colSpan={8} className="px-4 py-12 text-center">
                     <p role="alert" className="mb-2 text-sm text-rose-700 dark:text-rose-300">
-                      Không tải được lịch sử nộp bài. {error.message}
+                      {getUserErrorMessage(
+                        error,
+                        'Không tải được lịch sử nộp bài.',
+                        'Tính năng lịch sử nộp bài và chấm code đang được hoàn thiện ở Backend.'
+                      )}
                     </p>
                     <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
                       Tải lại

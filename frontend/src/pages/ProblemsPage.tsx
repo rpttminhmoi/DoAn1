@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { CheckCircle2, Circle, Clock, Cpu, Search, Tag } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, getUserErrorMessage } from '@/api/client';
 import { Button, Card, DifficultyBadge, Input, Select } from '@/components/ui/primitives';
 import type { Difficulty } from '@/types/api';
 
@@ -15,7 +15,7 @@ export function ProblemsPage() {
   const [tag, setTag] = useState('');
   const [page, setPage] = useState(1);
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ['problems', { search, difficulty, statusFilter, tag, page }],
     queryFn: () =>
       apiClient.getProblems({ search, difficulty, status: statusFilter, tag, page, pageSize: 12 }),
@@ -128,6 +128,17 @@ export function ProblemsPage() {
                 <tr>
                   <td colSpan={6} className="px-4 py-12 text-center text-slate-500">
                     Đang tải danh sách bài tập...
+                  </td>
+                </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan={6} className="px-4 py-12 text-center space-y-2">
+                    <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+                      {getUserErrorMessage(error, 'Không tải được danh sách bài tập.')}
+                    </p>
+                    <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+                      Tải lại
+                    </Button>
                   </td>
                 </tr>
               ) : !data || data.items.length === 0 ? (

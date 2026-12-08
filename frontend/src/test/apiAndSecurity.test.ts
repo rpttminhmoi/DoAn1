@@ -1,6 +1,12 @@
 import JSZip from 'jszip';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { apiClient, setApiMode, setStoredToken } from '@/api/client';
+import {
+  AUTH_UNAUTHORIZED_EVENT,
+  apiClient,
+  getStoredToken,
+  setApiMode,
+  setStoredToken,
+} from '@/api/client';
 import { ApiError, resetMockDb } from '@/api/mockEngine';
 import { getYoutubeEmbedUrl, slugify } from '@/lib/utils';
 
@@ -504,6 +510,61 @@ describe('CodeForge API, Security RBAC & Judge Engine Suite', () => {
       await expect(apiClient.deleteCourse('c-1')).resolves.toBeUndefined();
       await expect(apiClient.getCourses()).resolves.toBeNull();
       fetchSpy.mockRestore();
+    });
+
+    it('clears stored token and dispatches unauthorized event on Live 401 response', async () => {
+      setApiMode('live');
+      setStoredToken('expired-jwt-token');
+      let eventFired = false;
+      const listener = () => {
+        eventFired = true;
+      };
+      window.addEventListener(AUTH_UNAUTHORIZED_EVENT, listener);
+
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(
+        new Response(JSON.stringify({ title: 'Unauthorized' }), {
+          status: 401,
+          headers: { 'Content-Type': 'application/problem+json' },
+        })
+      );
+
+      try {
+        await expect(apiClient.me()).rejects.toMatchObject({ status: 401 });
+        expect(getStoredToken()).toBeNull();
+        expect(eventFired).toBe(true);
+      } finally {
+        window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, listener);
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('only appends ?lessonId= in Live mode when lessonId is a valid GUID', async () => {
+      setApiMode('live');
+      const validGuid = '40000000-0000-0000-0000-000000000001';
+      const fetchSpy = vi
+        .spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ code: 'SUM2' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        )
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ code: 'SUM2' }), {
+            status: 200,
+            headers: { 'Content-Type': 'application/json' },
+          })
+        );
+
+      try {
+        await apiClient.getProblemByCode('SUM2', 'l-cpp-1');
+        expect(fetchSpy.mock.calls[0][0]).toBe('/api/problems/SUM2');
+
+        await apiClient.getProblemByCode('SUM2', validGuid);
+        expect(fetchSpy.mock.calls[1][0]).toBe(`/api/problems/SUM2?lessonId=${validGuid}`);
+      } finally {
+        fetchSpy.mockRestore();
+      }
     });
   });
 });

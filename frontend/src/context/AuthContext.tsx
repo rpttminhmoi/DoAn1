@@ -5,7 +5,12 @@
  */
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
-import { apiClient, getStoredToken, setStoredToken } from '@/api/client';
+import {
+  AUTH_UNAUTHORIZED_EVENT,
+  apiClient,
+  getStoredToken,
+  setStoredToken,
+} from '@/api/client';
 import type { User } from '@/types/api';
 
 interface AuthContextValue {
@@ -45,6 +50,15 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     refreshMe();
   }, [refreshMe]);
+
+  useEffect(() => {
+    const handleUnauthorized = () => {
+      setUser(null);
+      queryClient.clear();
+    };
+    window.addEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+    return () => window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, handleUnauthorized);
+  }, [queryClient]);
 
   const login = async (email: string, password: string): Promise<User> => {
     const res = await apiClient.login(email, password);

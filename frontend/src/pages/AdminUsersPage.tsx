@@ -5,7 +5,7 @@
 import { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ArrowDownCircle, ArrowUpCircle, Search, ShieldCheck } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, getUserErrorMessage } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import { Button, Card, Input, RoleBadge } from '@/components/ui/primitives';
 import { formatDateTime } from '@/lib/utils';
@@ -17,7 +17,7 @@ export function AdminUsersPage() {
   const [search, setSearch] = useState('');
   const [message, setMessage] = useState<string | null>(null);
 
-  const { data: users = [], isLoading } = useQuery({
+  const { data: users = [], isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ['admin-users'],
     queryFn: () => apiClient.getAdminUsers(),
   });
@@ -90,6 +90,21 @@ export function AdminUsersPage() {
                 <tr>
                   <td colSpan={5} className="px-4 py-12 text-center text-slate-500">
                     Đang tải danh sách tài khoản...
+                  </td>
+                </tr>
+              ) : error ? (
+                <tr>
+                  <td colSpan={5} className="px-4 py-12 text-center space-y-2">
+                    <p role="alert" className="text-sm text-slate-700 dark:text-slate-300">
+                      {getUserErrorMessage(
+                        error,
+                        'Không tải được danh sách tài khoản.',
+                        'Tính năng quản lý cấp quyền Author đang chờ Backend hoàn thiện.'
+                      )}
+                    </p>
+                    <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+                      Tải lại
+                    </Button>
                   </td>
                 </tr>
               ) : (

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { BookOpen, Layers, Search, User as UserIcon } from 'lucide-react';
-import { apiClient } from '@/api/client';
+import { apiClient, getUserErrorMessage } from '@/api/client';
 import { Button, Card, Input, ProgressBar, Select } from '@/components/ui/primitives';
 import type { CourseLevel } from '@/types/api';
 
@@ -16,7 +16,7 @@ export function CoursesPage() {
   const [search, setSearch] = useState('');
   const [level, setLevel] = useState<string>('');
 
-  const { data: courses = [], isLoading } = useQuery({
+  const { data: courses = [], isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ['courses'],
     queryFn: () => apiClient.getCourses(),
   });
@@ -61,6 +61,15 @@ export function CoursesPage() {
 
       {isLoading ? (
         <div className="py-16 text-center text-sm text-slate-500">Đang tải danh sách khóa học...</div>
+      ) : error ? (
+        <Card className="p-10 text-center space-y-3">
+          <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+            {getUserErrorMessage(error, 'Không tải được danh sách khóa học.')}
+          </p>
+          <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
+            Tải lại
+          </Button>
+        </Card>
       ) : filtered.length === 0 ? (
         <Card className="p-12 text-center text-sm text-slate-500">
           Không tìm thấy khóa học đã xuất bản nào phù hợp với bộ lọc.

@@ -21,28 +21,40 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
     await page.getByRole('button', { name: /Moi \(Người học\)/i }).click();
     await expect(page).toHaveURL(/\/courses/);
 
-    // Enter C++ Course -> check active "Đang học" badge on Lesson 2 & lock on Lesson 3
+    // Enter C++ Course -> verify layout is not crushed & check "Đang học" + sequential lock
     await page.getByRole('link', { name: /Tiếp tục học/i }).first().click();
+    const titleBox = await page.getByRole('heading', { level: 1 }).boundingBox();
+    expect(titleBox?.width ?? 0).toBeGreaterThan(300);
     await expect(page.getByText(/Mở khóa tuần tự/i)).toBeVisible();
     await expect(page.getByText('Đang học')).toBeVisible();
     await expect(page.getByText(/Bài 3: Câu lệnh điều kiện if - else.*mở khóa/i)).toBeVisible();
 
-    // Click "Học tiếp bài đang dở" -> lands on Lesson 2 (/lessons/l-cpp-2)
-    await page.getByRole('button', { name: /Học tiếp bài đang dở/i }).click();
-    await expect(page).toHaveURL(/\/lessons\/l-cpp-2/);
-    await expect(page.getByText('Bài 2/5')).toBeVisible();
+    // Navigate via UI curriculum links (ID-agnostic: works for both Mock IDs and Live GUIDs)
+    await page.getByRole('link', { name: /Bài 1:/i }).first().click();
+    await expect(page).toHaveURL(/\/lessons\/[^/?#]+/);
+    await expect(page.getByText('Bài 1/5')).toBeVisible();
+    const lesson1Url = page.url();
 
-    // Test Prev Lesson -> Lesson 1 -> Next Lesson -> back to Lesson 2
+    // Test Next Lesson -> Lesson 2 -> Prev Lesson -> Lesson 1 -> Next Lesson -> Lesson 2
+    await page.getByRole('button', { name: 'Bài tiếp theo', exact: true }).click();
+    await expect(page).toHaveURL(/\/lessons\/[^/?#]+/);
+    expect(page.url()).not.toBe(lesson1Url);
+    await expect(page.getByText('Bài 2/5')).toBeVisible();
+    const lesson2Url = page.url();
+    const lesson2Id = new URL(lesson2Url).pathname.split('/').pop() ?? '';
+
     await page.getByRole('button', { name: 'Bài trước', exact: true }).click();
-    await expect(page).toHaveURL(/\/lessons\/l-cpp-1/);
+    await expect(page).toHaveURL(lesson1Url);
     await expect(page.getByText('Bài 1/5')).toBeVisible();
 
     await page.getByRole('button', { name: 'Bài tiếp theo', exact: true }).click();
-    await expect(page).toHaveURL(/\/lessons\/l-cpp-2/);
+    await expect(page).toHaveURL(lesson2Url);
+    await expect(page.getByText('Bài 2/5')).toBeVisible();
 
     // Open attached problem SUM2 from Lesson 2 -> verify Course Context Bar
     await page.getByRole('link', { name: /Mở trình soạn code/i }).click();
-    await expect(page).toHaveURL(/\/problems\/SUM2\?lesson=l-cpp-2/);
+    await expect(page).toHaveURL(/\/problems\/SUM2\?lesson=[^&]+/);
+    expect(new URL(page.url()).searchParams.get('lesson')).toBe(lesson2Id);
     await expect(page.getByRole('link', { name: /Quay về Bài 2/i })).toBeVisible();
 
     // Wait for offline Monaco Editor to mount in real browser DOM
@@ -60,7 +72,8 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
 
     // Click "Học bài tiếp theo" directly from the Problem AC banner -> lands on newly unlocked Lesson 3!
     await page.getByRole('link', { name: /Học bài tiếp theo/i }).click();
-    await expect(page).toHaveURL(/\/lessons\/l-cpp-3/);
+    await expect(page).toHaveURL(/\/lessons\/[^/?#]+/);
+    expect(page.url()).not.toBe(lesson2Url);
     await expect(page.getByText('Bài 3/5')).toBeVisible();
 
     expect(pageErrors).toEqual([]);

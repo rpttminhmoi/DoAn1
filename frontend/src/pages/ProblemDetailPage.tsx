@@ -31,7 +31,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { apiClient, isMockMode, isP2Enabled } from '@/api/client';
+import { apiClient, getUserErrorMessage, isMockMode, isP2Enabled } from '@/api/client';
 import { STARTER_CODE } from '@/api/seedData';
 import { useAuth } from '@/context/AuthContext';
 import { CodeEditor } from '@/components/CodeEditor';
@@ -162,17 +162,25 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
   );
 
   // P2 Queries: Editorial (F15) & Comments (F14)
-  const { data: editorialData, isLoading: editorialLoading } = useQuery({
+  const {
+    data: editorialData,
+    isLoading: editorialLoading,
+    error: editorialError,
+  } = useQuery({
     queryKey: ['problem-editorial', code],
     queryFn: () => apiClient.getProblemEditorial(code),
     enabled: Boolean(p2Enabled && leftTab === 'editorial' && canUnlockEditorial && code),
     retry: false,
   });
 
-  const { data: comments = [], isLoading: commentsLoading } = useQuery({
+  const {
+    data: comments = [],
+    isLoading: commentsLoading,
+    error: commentsError,
+  } = useQuery({
     queryKey: ['problem-comments', code],
     queryFn: () => apiClient.getProblemComments(code),
-    enabled: Boolean(p2Enabled && code),
+    enabled: Boolean(p2Enabled && leftTab === 'discussion' && code),
   });
 
   const addCommentMutation = useMutation({
@@ -477,7 +485,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
                     }`}
                   >
                     <MessageSquare className="w-3.5 h-3.5" />
-                    Thảo luận ({comments.length})
+                    Thảo luận{comments.length > 0 ? ` (${comments.length})` : ''}
                   </button>
                 </div>
               )}
@@ -569,6 +577,14 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
                   </div>
                 ) : editorialLoading ? (
                   <div className="py-10 text-center text-xs text-slate-500">Đang tải lời giải chi tiết...</div>
+                ) : editorialError ? (
+                  <p role="alert" className="py-6 text-center text-xs text-rose-700 dark:text-rose-300">
+                    {getUserErrorMessage(
+                      editorialError,
+                      'Không tải được lời giải chi tiết.',
+                      'API lời giải chi tiết (Editorial) chưa được kích hoạt trên Backend.'
+                    )}
+                  </p>
                 ) : (
                   <div className="space-y-3">
                     <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 dark:bg-emerald-950/60 dark:text-emerald-300">
@@ -619,6 +635,14 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
 
                 {commentsLoading ? (
                   <div className="py-8 text-center text-xs text-slate-500">Đang tải thảo luận...</div>
+                ) : commentsError ? (
+                  <p role="alert" className="py-6 text-center text-xs text-rose-700 dark:text-rose-300">
+                    {getUserErrorMessage(
+                      commentsError,
+                      'Không tải được bình luận.',
+                      'API thảo luận bài tập chưa được kích hoạt trên Backend.'
+                    )}
+                  </p>
                 ) : comments.length === 0 ? (
                   <div className="py-8 text-center text-xs text-slate-400">
                     Chưa có bình luận nào cho bài tập này. Hãy là người đầu tiên trao đổi!
