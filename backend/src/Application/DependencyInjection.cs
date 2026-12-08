@@ -1,0 +1,34 @@
+using CodeForge.Application.Auth;
+using CodeForge.Application.Courses;
+using CodeForge.Application.Lessons;
+using CodeForge.Application.Problems;
+using CodeForge.Domain.Entities;
+using FluentValidation;
+using Microsoft.AspNetCore.Identity;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+
+namespace CodeForge.Application;
+
+public static class DependencyInjection
+{
+    public static IServiceCollection AddApplication(this IServiceCollection services, IConfiguration config)
+    {
+        services.AddOptions<JwtOptions>()
+            .Bind(config.GetSection(JwtOptions.SectionName))
+            .Validate(o => o.Secret.Length >= 32, "Jwt:Secret is missing or shorter than 32 characters.")
+            .ValidateOnStart();
+
+        services.AddSingleton(TimeProvider.System);
+        services.AddSingleton<IPasswordHasher<User>, PasswordHasher<User>>();
+        services.AddSingleton<JwtTokenGenerator>();
+        services.AddValidatorsFromAssemblyContaining<AuthService>();
+
+        services.AddScoped<AuthService>();
+        services.AddScoped<CourseService>();
+        services.AddScoped<LessonService>();
+        services.AddScoped<ProblemService>();
+
+        return services;
+    }
+}

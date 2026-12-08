@@ -1,0 +1,157 @@
+using CodeForge.Application.Abstractions;
+using CodeForge.Application.Common;
+using CodeForge.Application.Common.Exceptions;
+using CodeForge.Application.Courses;
+using CodeForge.Application.Problems.Dtos;
+using CodeForge.Domain.Enums;
+using Microsoft.EntityFrameworkCore;
+
+namespace CodeForge.Application.Problems;
+
+/// <summary>Read-only problem endpoints for learners and guests. Never returns hidden tests.</summary>
+public class ProblemService(IAppDbContext db, ICurrentUser currentUser)
+{
+    public async Task<PagedResult<ProblemListItem>> GetPublicAsync(ProblemQuery query, CancellationToken ct)
+    {
+        var solvedIds = CourseOutline.SolvedProblemIds(db, currentUser.Id);
+
+        var problems = db.Problems.AsNoTracking().Where(p => p.IsPublic);
+
+        if (query.Difficulty is { } difficulty)
+            problems = problems.Where(p => p.Difficulty == difficulty);
+
+        if (!string.IsNullOrWhiteSpace(query.Tag))
+        {
+            // Exact match: the frontend sends tags from a fixed list.
+            var tag = query.Tag.Trim();
+            problems = problems.Where(p => p.Tags.Contains(tag));
+        }
+
+        if (!string.IsNullOrWhiteSpace(query.Search))
+        {
+            var search = query.Search.Trim().ToLower();
+            problems = problems.Where(p => p.Code.ToLower().Contains(search) || p.Title.ToLower().Contains(search));
+        }
+
+        var status = query.Status?.Trim().ToLowerInvariant();
+        if (status == "solved")
+            problems = problems.Where(p => solvedIds.Contains(p.Id));
+        else if (status == "unsolved")
+            problems = problems.Where(p => !solvedIds.Contains(p.Id));
+
+        var page = query.SafePage;
+        var pageSize = query.SafePageSize;
+        var total = await problems.CountAsync(ct);
+        var items = await problems
+            .OrderBy(p => p.CreatedAt).ThenBy(p => p.Code)
+            .Skip((page - 1) * pageSize)
+            .Take(pageSize)
+            .Select(p => new ProblemListItem
+            {
+                Id = p.Id,
+                OwnerId = p.OwnerId,
+                OwnerName = p.Owner.DisplayName,
+                Code = p.Code,
+                Title = p.Title,
+                Difficulty = p.Difficulty,
+                TimeLimitMs = p.TimeLimitMs,
+                MemoryLimitKb = p.MemoryLimitKb,
+                Tags = p.Tags,
+                IsPublic = p.IsPublic,
+                IsSolved = solvedIds.Contains(p.Id),
+            })
+            .ToListAsync(ct);
+
+        return new PagedResult<ProblemListItem>(items, total, page, pageSize);
+    }
+
+    /// <summary>
+    /// Hidden problems are visible only to their owner and Admin; everyone else gets 404.
+    /// lessonId picks which lesson to show as context when the problem is attached to several lessons.
+    /// </summary>
+    public async Task<ProblemDetailResponse> GetByCodeAsync(string code, Guid? lessonId, CancellationToken ct)
+    {
+        var normalizedCode = code.Trim().ToUpperInvariant();
+        var solvedIds = CourseOutline.SolvedProblemIds(db, currentUser.Id);
+
+        var problem = await db.Problems.AsNoTracking()
+            .Where(p => p.Code.ToUpper() == normalizedCode)
+            .Select(p => new ProblemDetailResponse
+            {
+                Id = p.Id,
+                OwnerId = p.OwnerId,
+                OwnerName = p.Owner.DisplayName,
+                Code = p.Code,
+                Title = p.Title,
+                Difficulty = p.Difficulty,
+                TimeLimitMs = p.TimeLimitMs,
+                MemoryLimitKb = p.MemoryLimitKb,
+                Tags = p.Tags,
+                IsPublic = p.IsPublic,
+                IsSolved = solvedIds.Contains(p.Id),
+                StatementMarkdown = p.StatementMarkdown,
+                HasEditorial = p.EditorialMarkdown != null && p.EditorialMarkdown.Trim() != "",
+            })
+            .FirstOrDefaultAsync(ct);
+
+        if (problem is null || (!problem.IsPublic && !currentUser.CanEdit(problem.OwnerId)))
+            throw new NotFoundException(ErrorMessages.ProblemNotFound);
+
+        var samples = await db.TestCases.AsNoTracking()
+            .Where(t => t.ProblemId == problem.Id && t.IsSample)
+            .OrderBy(t => t.OrderIndex)
+            .Select(t => new TestCaseResponse(t.Id, t.ProblemId, t.Input, t.ExpectedOutput, t.IsSample, t.OrderIndex))
+            .ToListAsync(ct);
+
+        return problem with
+        {
+            SampleTestCases = samples,
+            LinkedLessonContext = await GetLinkedLessonAsync(problem.Id, lessonId, ct),
+        };
+    }
+
+    private async Task<LinkedLessonContextResponse?> GetLinkedLessonAsync(Guid problemId, Guid? preferredLessonId, CancellationToken ct)
+    {
+        var candidates = await db.Lessons.AsNoTracking()
+            .Where(l => l.ProblemId == problemId)
+            .OrderBy(l => l.Chapter.Course.OrderIndex).ThenBy(l => l.Chapter.OrderIndex).ThenBy(l => l.OrderIndex)
+            .Select(l => new
+            {
+                l.Id,
+                l.Title,
+                l.ProblemId,
+                l.Chapter.CourseId,
+                CourseSlug = l.Chapter.Course.Slug,
+                CourseTitle = l.Chapter.Course.Title,
+                CourseStatus = l.Chapter.Course.Status,
+                CourseOwnerId = l.Chapter.Course.OwnerId,
+            })
+            .ToListAsync(ct);
+
+        var chosen = candidates.FirstOrDefault(l => l.Id == preferredLessonId)
+            ?? candidates.FirstOrDefault(l => l.CourseStatus == CourseStatus.Published);
+
+        if (chosen is null || (chosen.CourseStatus != CourseStatus.Published && !currentUser.CanEdit(chosen.CourseOwnerId)))
+            return null;
+
+        var outline = await CourseOutline.GetLessonsAsync(db, chosen.CourseId, ct);
+        var completed = await CourseOutline.GetCompletedLessonIdsAsync(db, currentUser.Id, [(chosen.Id, chosen.ProblemId)], ct);
+        var neighbours = CourseOutline.FindNeighbours(outline, chosen.Id);
+
+        return new LinkedLessonContextResponse
+        {
+            CourseId = chosen.CourseId,
+            CourseSlug = chosen.CourseSlug,
+            CourseTitle = chosen.CourseTitle,
+            LessonId = chosen.Id,
+            LessonTitle = chosen.Title,
+            LessonPosition = neighbours.Position,
+            TotalCourseLessons = neighbours.Total,
+            IsLessonCompleted = completed.Contains(chosen.Id),
+            PrevLessonId = neighbours.Previous?.Id,
+            PrevLessonTitle = neighbours.Previous?.Title,
+            NextLessonId = neighbours.Next?.Id,
+            NextLessonTitle = neighbours.Next?.Title,
+        };
+    }
+}

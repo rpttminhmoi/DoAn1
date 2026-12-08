@@ -20,3 +20,9 @@
 *.docx
 ~$*
 ke-hoach-7-ngay-web-day-code.md
+
+# Backend secrets and logs (CONVENTIONS 3.11)
+appsettings.*.local.json
+*.pem
+*.pfx
+**/logs/
