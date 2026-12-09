@@ -65,6 +65,15 @@ Nếu thanh điều hướng trên desktop đang hiện **Mock API**, bấm nút
 
 ### Thử một luồng học
 
+Để thêm khóa **Kỹ thuật lập trình cơ bản với C** trên máy demo, khởi động API ở môi trường Development để tạo bảng và tài khoản mẫu Miz. Sau đó mở PowerShell ở thư mục gốc và chạy lệnh sau với PostgreSQL của Docker Compose local.
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding utf8 backend/data/c-course-practice.sql | docker compose --env-file .env -f deploy/docker-compose.dev.yml exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+Mở **Khóa học** trong chế độ Live để xem 7 chương, 20 bài học và 20 bài thực hành. Có thể chạy lại lệnh trên cùng cơ sở dữ liệu. [Đề cương khóa C](docs/c-programming-course-outline.md)
+
 1. Đăng nhập với vai trò **Learner**, mở khóa C++ cơ bản và đọc bài đầu tiên.
 2. Mở bài tập đính kèm, chạy thử rồi nộp lời giải. Với bài **SUM2**, input `3 5` cho kết quả `8`.
 3. Theo dõi bài nộp từ `Pending` qua `Judging` đến `Done`. Kết quả `AC` được tính vào tiến độ và mở bài kế tiếp trong khóa có mở khóa tuần tự. Xem lại mã nguồn của mình ở **Lịch sử nộp bài**.

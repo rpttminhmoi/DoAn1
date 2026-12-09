@@ -73,4 +73,4 @@ Mỗi bài học có một bài thực hành tương ứng, từ `CBASE01` đế
 
 Bài 16 và 17 đưa nội dung tệp qua đầu vào chuẩn. Người học cũng có thể chuyển hướng từ tệp khi chạy trên máy. Bài 18 chấm số lần va chạm băm, bài 19 chấm đường tìm kiếm trên cây. Phần đồ họa là hoạt động tự luyện.
 
-Bộ đề và các ca chấm nằm trong [tệp dữ liệu PostgreSQL](../backend/data/c-course-practice.sql). Tệp áp dụng cho cơ sở dữ liệu local đã có khóa học và 20 bài mang tên trong đề cương này.
+Trên cơ sở dữ liệu local đã khởi tạo bằng API Development, tệp SQL tạo khóa ở trạng thái xuất bản cùng 7 chương, 20 bài học, 20 bài thực hành và 103 ca chấm. Có thể chạy lại trên máy đã nhập khóa. [Tệp dữ liệu PostgreSQL](../backend/data/c-course-practice.sql) · [Lệnh nhập trên máy demo](../README.md#thử-một-luồng-học)
