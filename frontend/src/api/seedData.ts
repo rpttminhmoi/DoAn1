@@ -10,6 +10,12 @@ import type {
 } from '@/types/api';
 
 export const STARTER_CODE: Record<ProgrammingLanguage, string> = {
+  c: `#include <stdio.h>
+
+int main(void) {
+    return 0;
+}
+`,
   cpp: `#include <bits/stdc++.h>
 using namespace std;
 

@@ -51,6 +51,7 @@ const VERDICT_META: Array<{ key: Verdict; label: string; barClass: string; badge
 ];
 
 const LANG_META: Array<{ key: ProgrammingLanguage; label: string }> = [
+  { key: 'c', label: 'C17 (GCC 14)' },
   { key: 'cpp', label: 'C++ 14 (GCC 14)' },
   { key: 'python', label: 'Python 3.12' },
   { key: 'java', label: 'Java 21 (Temurin)' },

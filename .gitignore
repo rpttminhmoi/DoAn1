@@ -21,6 +21,9 @@
 ~$*
 ke-hoach-7-ngay-web-day-code.md
 
+# Local course reference
+/Bài giảng Ngôn ngữ lập trình C - Kỹ thuật lập trình cơ bản - KQH.pdf
+
 # Backend secrets and logs (CONVENTIONS 3.11)
 appsettings.*.local.json
 *.pem

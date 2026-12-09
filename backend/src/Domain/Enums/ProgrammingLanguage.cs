@@ -12,4 +12,7 @@ public enum ProgrammingLanguage
 
     [JsonStringEnumMemberName("java")]
     Java,
+
+    [JsonStringEnumMemberName("c")]
+    C,
 }

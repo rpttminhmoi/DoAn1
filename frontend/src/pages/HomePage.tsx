@@ -29,7 +29,7 @@ export function HomePage() {
           <div className="lg:col-span-7 space-y-6">
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-indigo-100/80 dark:bg-indigo-950/80 text-indigo-700 dark:text-indigo-300 text-xs font-semibold">
               <Cpu className="w-3.5 h-3.5" />
-              Lộ trình khóa học bài bản · Chấm code tự động C++ / Python / Java
+              Lộ trình khóa học bài bản · Chấm code tự động C / C++ / Python / Java
             </div>
 
             <h1 className="text-3xl sm:text-5xl font-extrabold tracking-tight text-slate-900 dark:text-white leading-tight">
@@ -62,8 +62,8 @@ export function HomePage() {
 
             <div className="grid grid-cols-3 gap-4 pt-4 max-w-lg">
               <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
-                <div className="text-xl font-bold text-slate-900 dark:text-white">3 ngôn ngữ</div>
-                <div className="text-xs text-slate-500 dark:text-slate-400">C++ 14 · Python 3.12 · Java 21</div>
+                <div className="text-xl font-bold text-slate-900 dark:text-white">4 ngôn ngữ</div>
+                <div className="text-xs text-slate-500 dark:text-slate-400">C17 · C++ · Python 3.12 · Java 21</div>
               </div>
               <div className="p-3 rounded-xl bg-white/80 dark:bg-slate-900/80 border border-slate-200/80 dark:border-slate-800">
                 <div className="text-xl font-bold text-emerald-600 dark:text-emerald-400">&lt; 3 giây</div>

@@ -4,7 +4,7 @@
  * - Hỗ trợ tạo/sửa Khóa học, Chương, Bài học Markdown (kèm Live Preview), xuất bản Nháp <-> Công khai.
  * - Hỗ trợ quản lý Bài tập, nhập Test thủ công, upload gói `.zip` (`1.in`/`1.out`) và chấm kiểm tra bằng lời giải mẫu.
  */
-import React, { useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import JSZip from 'jszip';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -23,7 +23,7 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
-import { apiClient, getUserErrorMessage } from '@/api/client';
+import { apiClient, getUserErrorMessage, isEndpointUnavailableError } from '@/api/client';
 import { STARTER_CODE } from '@/api/seedData';
 import { useAuth } from '@/context/AuthContext';
 import { CodeEditor } from '@/components/CodeEditor';
@@ -134,7 +134,13 @@ export function ManagePage() {
     queryFn: () => apiClient.getManageCourses(),
   });
 
-  const { data: selectedCourse } = useQuery({
+  const {
+    data: selectedCourse,
+    isLoading: selectedCourseLoading,
+    isFetching: selectedCourseFetching,
+    error: selectedCourseError,
+    refetch: reloadSelectedCourse,
+  } = useQuery({
     queryKey: ['manage-course-detail', selectedCourseId],
     queryFn: () => apiClient.getManageCourseDetail(selectedCourseId!),
     enabled: Boolean(selectedCourseId),
@@ -155,16 +161,35 @@ export function ManagePage() {
     queryFn: () => apiClient.getManageProblems(),
   });
 
-  const refreshAll = () => {
-    queryClient.invalidateQueries({ queryKey: ['manage-courses'] });
-    queryClient.invalidateQueries({ queryKey: ['manage-course-detail'] });
-    queryClient.invalidateQueries({ queryKey: ['manage-problems'] });
-    queryClient.invalidateQueries({ queryKey: ['manage-stats'] });
-    queryClient.invalidateQueries({ queryKey: ['courses'] });
-    queryClient.invalidateQueries({ queryKey: ['course'] });
-    queryClient.invalidateQueries({ queryKey: ['lesson'] });
-    queryClient.invalidateQueries({ queryKey: ['problems'] });
-  };
+  const manageProblemsUnavailable = isEndpointUnavailableError(problemsError);
+  const {
+    data: publicProblems = [],
+    isFetching: publicProblemsFetching,
+    error: publicProblemsError,
+  } = useQuery({
+    queryKey: ['problems', 'lesson-picker'],
+    enabled: lessonModalOpen && manageProblemsUnavailable,
+    queryFn: async () => {
+      const requestedPageSize = 100;
+      let result = await apiClient.getProblems({ page: 1, pageSize: requestedPageSize });
+      const items = [...result.items];
+      while (result.items.length > 0 && result.page * result.pageSize < result.total) {
+        result = await apiClient.getProblems({ page: result.page + 1, pageSize: requestedPageSize });
+        items.push(...result.items);
+      }
+      return items;
+    },
+  });
+  const lessonProblems = manageProblemsUnavailable ? publicProblems : problems;
+  const lessonProblemsError = manageProblemsUnavailable ? publicProblemsError : problemsError;
+  const currentProblemOutsideList =
+    lessonForm.problemId && !lessonProblems.some((problem) => problem.id === lessonForm.problemId);
+
+  const refreshAll = () =>
+    Promise.all(
+      ['manage-courses', 'manage-course-detail', 'manage-problems', 'manage-stats', 'courses', 'course', 'lesson', 'problems']
+        .map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
+    );
 
   // Course Mutations
   const saveCourseMut = useMutation({
@@ -183,23 +208,25 @@ export function ManagePage() {
 
   const publishCourseMut = useMutation({
     mutationFn: (id: string) => apiClient.togglePublishCourse(id),
-    onSuccess: (updated) => {
-      refreshAll();
+    onSuccess: async (updated) => {
       setFeedback(
         updated.status === 'Published'
           ? `Đã xuất bản khóa "${updated.title}" cho người học!`
           : `Đã chuyển khóa "${updated.title}" về trạng thái Nháp.`
       );
+      await refreshAll();
     },
+    onError: (error) => setFeedback(getUserErrorMessage(error, 'Không thể đổi trạng thái xuất bản.')),
   });
 
   const deleteCourseMut = useMutation({
     mutationFn: (id: string) => apiClient.deleteCourse(id),
-    onSuccess: () => {
-      if (selectedCourseId) setSelectedCourseId(null);
-      refreshAll();
+    onSuccess: (_, deletedId) => {
+      setSelectedCourseId((currentId) => (currentId === deletedId ? null : currentId));
       setFeedback('Đã xóa khóa học.');
+      return refreshAll();
     },
+    onError: (error) => setFeedback(getUserErrorMessage(error, 'Không thể xóa khóa học.')),
   });
 
   const addChapterMut = useMutation({
@@ -229,6 +256,7 @@ export function ManagePage() {
   const deleteChapterMut = useMutation({
     mutationFn: (chapterId: string) => apiClient.deleteChapter(chapterId),
     onSuccess: () => refreshAll(),
+    onError: (error) => setFeedback(getUserErrorMessage(error, 'Không thể xóa chương.')),
   });
 
   const saveLessonMut = useMutation({
@@ -243,6 +271,7 @@ export function ManagePage() {
   const deleteLessonMut = useMutation({
     mutationFn: (lessonId: string) => apiClient.deleteLesson(lessonId),
     onSuccess: () => refreshAll(),
+    onError: (error) => setFeedback(getUserErrorMessage(error, 'Không thể xóa bài học.')),
   });
 
   // Problem Mutations
@@ -471,7 +500,7 @@ export function ManagePage() {
 
       {feedback && (
         <div className="px-4 py-3 rounded-xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 text-sm text-indigo-800 dark:text-indigo-200 flex items-center justify-between">
-          <span>{feedback}</span>
+          <span role="status">{feedback}</span>
           <button onClick={() => setFeedback(null)} className="text-xs font-bold underline">
             Đóng
           </button>
@@ -552,6 +581,7 @@ export function ManagePage() {
                       <Button
                         variant={c.status === 'Published' ? 'outline' : 'success'}
                         size="sm"
+                        disabled={publishCourseMut.isPending || deleteCourseMut.isPending}
                         onClick={() => publishCourseMut.mutate(c.id)}
                       >
                         {c.status === 'Published' ? 'Chuyển về Nháp' : 'Xuất bản ngay'}
@@ -562,6 +592,8 @@ export function ManagePage() {
                       <Button
                         variant="ghost"
                         size="sm"
+                        aria-label={`Xóa khóa học ${c.title}`}
+                        disabled={deleteCourseMut.isPending || publishCourseMut.isPending}
                         className="text-rose-600 hover:text-rose-700"
                         onClick={() => {
                           if (window.confirm(`Xóa khóa học "${c.title}"?`)) {
@@ -581,7 +613,25 @@ export function ManagePage() {
 
           {/* Right Panel: Selected Course Chapters & Lessons */}
           <div className="lg:col-span-7">
-            {!selectedCourse ? (
+            {selectedCourseLoading ? (
+              <Card role="status" className="p-6 text-center text-sm text-slate-500">
+                Đang tải nội dung khóa học...
+              </Card>
+            ) : selectedCourseError ? (
+              <Card className="p-6 text-center space-y-3">
+                <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+                  {getUserErrorMessage(selectedCourseError, 'Không thể tải nội dung khóa học.')}
+                </p>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={selectedCourseFetching}
+                  onClick={() => void reloadSelectedCourse()}
+                >
+                  Thử tải lại khóa học
+                </Button>
+              </Card>
+            ) : !selectedCourse ? (
               <Card className="p-12 text-center text-sm text-slate-500">
                 Chọn một khóa học ở cột bên trái để biên tập Chương và Bài học Markdown.
               </Card>
@@ -660,6 +710,8 @@ export function ManagePage() {
                           <Button
                             variant="ghost"
                             size="sm"
+                            aria-label={`Xóa chương ${ch.title}`}
+                            disabled={deleteChapterMut.isPending}
                             className="text-rose-600"
                             onClick={() => {
                               if (window.confirm(`Xóa "${ch.title}" và các bài học bên trong?`)) {
@@ -704,6 +756,8 @@ export function ManagePage() {
                                 <Button
                                   variant="ghost"
                                   size="sm"
+                                  aria-label={`Xóa bài học ${l.title}`}
+                                  disabled={deleteLessonMut.isPending}
                                   className="text-rose-600"
                                   onClick={() => {
                                     if (window.confirm(`Xóa bài học "${l.title}"?`)) {
@@ -1081,8 +1135,9 @@ export function ManagePage() {
         >
           <div className="grid sm:grid-cols-3 gap-3">
             <div className="sm:col-span-1">
-              <label className="block text-xs font-semibold mb-1">Tiêu đề bài học</label>
+              <label htmlFor="lesson-title" className="block text-xs font-semibold mb-1">Tiêu đề bài học</label>
               <Input
+                id="lesson-title"
                 required
                 value={lessonForm.title}
                 onChange={(e) => setLessonForm((prev) => ({ ...prev, title: e.target.value }))}
@@ -1097,18 +1152,30 @@ export function ManagePage() {
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold mb-1">Gắn bài tập thực hành</label>
+              <label htmlFor="lesson-problem" className="block text-xs font-semibold mb-1">Gắn bài tập thực hành</label>
               <Select
+                id="lesson-problem"
                 value={lessonForm.problemId || ''}
                 onChange={(e) => setLessonForm((prev) => ({ ...prev, problemId: e.target.value }))}
               >
                 <option value="">-- Không gắn bài tập --</option>
-                {problems.map((p) => (
+                {currentProblemOutsideList && (
+                  <option value={lessonForm.problemId || ''}>Bài tập đang gắn</option>
+                )}
+                {lessonProblems.map((p) => (
                   <option key={p.id} value={p.id}>
                     [{p.code}] {p.title}
                   </option>
                 ))}
               </Select>
+              {(problemsLoading || publicProblemsFetching) && (
+                <p role="status" className="mt-1 text-xs text-slate-500">Đang tải bài tập...</p>
+              )}
+              {lessonProblemsError && (
+                <p role="alert" className="mt-1 text-xs text-rose-700 dark:text-rose-300">
+                  {getUserErrorMessage(lessonProblemsError, 'Không thể tải danh sách bài tập.')}
+                </p>
+              )}
             </div>
           </div>
 
@@ -1423,6 +1490,7 @@ export function ManagePage() {
                 setValidateCode(STARTER_CODE[l]);
               }}
             >
+              <option value="c">C17 (GCC 14)</option>
               <option value="cpp">C++ 14 (GCC 14)</option>
               <option value="python">Python 3.12</option>
               <option value="java">Java 21</option>

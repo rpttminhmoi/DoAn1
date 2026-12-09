@@ -1,6 +1,6 @@
 # CodeForge — Nền tảng học lập trình và chấm bài tự động
 
-CodeForge là đồ án học lập trình theo lộ trình khóa học, chương và bài học. Người học đọc bài, viết code bằng C++, Python hoặc Java trong Monaco Editor, chạy thử với dữ liệu tự nhập và nộp bài để chấm.
+CodeForge là đồ án học lập trình theo lộ trình khóa học, chương và bài học. Người học đọc bài, viết code bằng C17, C++, Python hoặc Java trong Monaco Editor, chạy thử với dữ liệu tự nhập và nộp bài để chấm.
 
 ## Chạy nhanh bằng Mock
 

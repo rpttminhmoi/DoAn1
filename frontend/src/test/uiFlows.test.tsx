@@ -1,7 +1,8 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '@/App';
+import { MarkdownRenderer } from '@/components/MarkdownRenderer';
 import { RunOutputDiff } from '@/components/RunOutputDiff';
 import { apiClient, setApiMode, setStoredToken } from '@/api/client';
 import { ApiError, resetMockDb } from '@/api/mockEngine';
@@ -27,6 +28,39 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
     const themeBtn = screen.getByTitle(/Chuyển sang giao diện tối/i);
     await user.click(themeBtn);
     expect(document.documentElement.classList.contains('dark')).toBe(true);
+  });
+
+  it('renders Markdown math in text, tables and display blocks while preserving code', () => {
+    const content = [
+      'Cho $a$ và $b$ với $-10^{15} \\le a, b \\le 10^{15}$.',
+      '',
+      '| Kiểu | Khoảng giá trị |',
+      '| --- | --- |',
+      '| long long | $\\pm 9.22 \\times 10^{18}$ |',
+      '',
+      '$$',
+      '\\frac{a+b}{2}',
+      '$$',
+      '',
+      'Giá: \\$5. Mã: `$raw$`.',
+      '',
+      '```text',
+      '$raw$',
+      '```',
+    ].join('\n');
+    const { container } = render(<MarkdownRenderer content={content} />);
+
+    const paragraph = container.querySelector('p');
+    expect(paragraph?.querySelectorAll('math')).toHaveLength(3);
+    expect(paragraph).toHaveTextContent('≤');
+    const cell = screen.getByRole('table').querySelector('td:last-child');
+    expect(cell?.querySelector('math')).toHaveTextContent('±');
+    expect(cell?.querySelector('math')).toHaveTextContent('×');
+    expect(container.querySelectorAll('.katex-display math mfrac')).toHaveLength(1);
+    expect(screen.getByText(/Giá: \$5/)).toBeInTheDocument();
+    expect(container.querySelector('p > code')).toHaveTextContent('$raw$');
+    expect(container.querySelector('pre > code')).toHaveTextContent('$raw$');
+    expect(screen.getByTitle('Sao chép đoạn code')).toBeInTheDocument();
   });
 
   it('completes Learner UI flow: Quick Login -> Problem SUM2 -> Run Code -> View Submissions Lock', async () => {
@@ -109,6 +143,16 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
     expect(await screen.findByText(/Không có quyền truy cập \(403\)/i)).toBeInTheDocument();
   });
 
+  it('preserves submission history filters after signing in', async () => {
+    const user = userEvent.setup();
+    window.history.pushState({}, '', '/submissions?problem=SUM2&onlyMine=true');
+    render(<App />);
+
+    await user.click(await screen.findByText(/Moi \(Người học\)/i));
+    expect(await screen.findByRole('heading', { name: 'Lịch sử nộp bài' })).toBeInTheDocument();
+    expect(window.location.search).toBe('?problem=SUM2&onlyMine=true');
+  });
+
   it('completes Admin UI flow: Login -> Promote Learner to Author -> Verify Manage Studio', async () => {
     const user = userEvent.setup();
     window.history.pushState({}, '', '/login');
@@ -142,6 +186,48 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
     expect(await screen.findByText(/Tỉ trọng ngôn ngữ lập trình/i)).toBeInTheDocument();
   });
 
+  it('recovers course editing and saves a lesson with a problem from the public catalog', async () => {
+    const user = userEvent.setup();
+    const courseTitle = 'C++ Cơ bản & Lập trình thi đấu nhập môn';
+    const managedProblems = vi.spyOn(apiClient, 'getManageProblems')
+      .mockRejectedValue(new ApiError(404, 'Not Found'));
+    const loadCourse = vi.spyOn(apiClient, 'getManageCourseDetail')
+      .mockRejectedValue(new ApiError(503, 'Tạm thời không tải được khóa học'));
+    const getProblems = apiClient.getProblems;
+    const publicProblems = vi.spyOn(apiClient, 'getProblems')
+      .mockImplementation((params) => getProblems({ ...params, pageSize: 1 }));
+    const saveLesson = vi.spyOn(apiClient, 'upsertLesson');
+
+    try {
+      window.history.pushState({}, '', '/login');
+      render(<App />);
+      await user.click(await screen.findByText(/Đức \(Quản trị\)/i));
+      await user.click((await screen.findAllByText('Quản lý nội dung'))[0]);
+      await user.click(await screen.findByRole('heading', { name: courseTitle }));
+
+      const retry = await screen.findByRole('button', { name: 'Thử tải lại khóa học' }, { timeout: 4000 });
+      expect(screen.getByRole('alert')).toHaveTextContent('Tạm thời không tải được khóa học');
+      loadCourse.mockRestore();
+      await user.click(retry);
+      await user.click((await screen.findAllByRole('button', { name: 'Thêm bài học' }))[0]);
+
+      const editor = within(await screen.findByRole('dialog', { name: 'Thêm bài học mới' }));
+      const problem = await editor.findByRole('option', { name: /\[SUM2\]/ }, { timeout: 4000 });
+      expect(publicProblems).toHaveBeenCalledWith(expect.objectContaining({ page: 2 }));
+      await user.type(editor.getByRole('textbox', { name: 'Tiêu đề bài học' }), 'Luyện tập tính tổng');
+      await user.selectOptions(editor.getByRole('combobox', { name: 'Gắn bài tập thực hành' }), problem);
+      await user.click(editor.getByRole('button', { name: 'Lưu bài học' }));
+
+      expect(await screen.findByText('Đã lưu bài học.')).toBeInTheDocument();
+      expect(saveLesson).toHaveBeenCalledWith(null, expect.objectContaining({ problemId: 'p-sum2' }));
+    } finally {
+      managedProblems.mockRestore();
+      loadCourse.mockRestore();
+      publicProblems.mockRestore();
+      saveLesson.mockRestore();
+    }
+  }, 12_000);
+
   it('compares Run stdout against Sample Test ignoring trailing spaces and highlights line diffs', () => {
     const samples = [
       { id: 'tc1', problemId: 'p1', input: '3 5', expectedOutput: '8\nOK', isSample: true, orderIndex: 1 },
@@ -149,7 +235,7 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
 
     const { rerender } = render(
       <RunOutputDiff
-        customInput="3 5  "
+        customInput="3 5"
         sampleTestCases={samples}
         runResult={{ verdict: 'OK', stdout: '8   \nOK\n\n', stderr: '', timeMs: 12, memoryKb: 3400 }}
       />
@@ -166,6 +252,34 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
     expect(screen.getByText(/Lệch kết quả với Ví dụ mẫu #1 \(khác từ dòng 2\)/i)).toBeInTheDocument();
     expect(screen.getByText('Output của bạn')).toBeInTheDocument();
     expect(screen.getByText('Output mẫu #1')).toBeInTheDocument();
+  });
+
+  it('preserves meaningful spaces when matching a string exercise sample', () => {
+    render(
+      <RunOutputDiff
+        customInput="lap C "
+        sampleTestCases={[
+          { id: 'tc1', problemId: 'p1', input: 'lap C', expectedOutput: '5', isSample: true, orderIndex: 1 },
+        ]}
+        runResult={{ verdict: 'OK', stdout: '6', stderr: '', timeMs: 5, memoryKb: 2048 }}
+      />
+    );
+    expect(screen.getByText('6')).toBeInTheDocument();
+    expect(screen.queryByText(/Lệch kết quả với Ví dụ mẫu/)).not.toBeInTheDocument();
+  });
+
+  it('shows a timeout even when the partial Run output matches the sample', () => {
+    render(
+      <RunOutputDiff
+        customInput="3 5"
+        sampleTestCases={[
+          { id: 'tc1', problemId: 'p1', input: '3 5', expectedOutput: '8', isSample: true, orderIndex: 1 },
+        ]}
+        runResult={{ verdict: 'TLE', stdout: '8', stderr: '', timeMs: 1001, memoryKb: 3400 }}
+      />
+    );
+    expect(screen.getByRole('alert')).toHaveTextContent('Chạy thử vượt giới hạn thời gian (TLE).');
+    expect(screen.queryByText(/Khớp hoàn toàn Ví dụ mẫu/)).not.toBeInTheDocument();
   });
 
   it('shows AC requirement notice on LessonPage when completeLesson returns { completed: false }', async () => {

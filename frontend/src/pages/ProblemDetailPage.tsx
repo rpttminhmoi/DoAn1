@@ -50,10 +50,12 @@ import { cn, formatDateTime } from '@/lib/utils';
 import type { ProgrammingLanguage } from '@/types/api';
 
 const LANG_OPTIONS: Array<{ value: ProgrammingLanguage; label: string; monaco: string }> = [
+  { value: 'c', label: 'C17 (GCC 14)', monaco: 'c' },
   { value: 'cpp', label: 'C++ 14 (GCC 14)', monaco: 'cpp' },
   { value: 'python', label: 'Python 3.12', monaco: 'python' },
   { value: 'java', label: 'Java 21 (Temurin)', monaco: 'java' },
 ];
+const SUBMISSION_WAIT_MS = 60_000;
 
 export function ProblemDetailPage() {
   const { code = '' } = useParams();
@@ -70,11 +72,12 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
   const p2Enabled = isP2Enabled();
 
   const [leftTab, setLeftTab] = useState<'statement' | 'editorial' | 'discussion'>('statement');
-  const [language, setLanguage] = useState<ProgrammingLanguage>('cpp');
+  const [selectedLanguage, setLanguage] = useState<ProgrammingLanguage | null>(null);
   const [sourceCode, setSourceCode] = useState<string>(STARTER_CODE.cpp);
   const [customInput, setCustomInput] = useState<string>('');
   const [consoleTab, setConsoleTab] = useState<'run' | 'verdict'>('run');
   const [activeSubmissionId, setActiveSubmissionId] = useState<string | null>(null);
+  const [submissionWaitExpired, setSubmissionWaitExpired] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editorExpanded, setEditorExpanded] = useState<boolean>(false);
 
@@ -89,6 +92,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
   });
 
   // Load saved code draft per problem + language
+  const language = selectedLanguage ?? (problem?.tags.includes('C17') ? 'c' : 'cpp');
   useEffect(() => {
     if (!code) return;
     const draftKey = `codeforge_draft_${code.toUpperCase()}_${language}`;
@@ -97,7 +101,9 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
       setSourceCode(saved);
     } else if (code.toUpperCase() === 'HELLO') {
       setSourceCode(
-        language === 'cpp'
+        language === 'c'
+          ? '#include <stdio.h>\n\nint main(void) {\n    puts("Hello, CodeForge!");\n    return 0;\n}\n'
+          : language === 'cpp'
           ? `#include <iostream>\nusing namespace std;\n\nint main() {\n    cout << "Hello, CodeForge!\\n";\n    return 0;\n}\n`
           : language === 'python'
           ? `print("Hello, CodeForge!")\n`
@@ -134,9 +140,16 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
     enabled: Boolean(activeSubmissionId),
     refetchInterval: (query) => {
       const { data, status } = query.state;
-      return status === 'success' && data?.status !== 'Done' ? 1000 : false;
+      return !submissionWaitExpired && status === 'success' && data?.status !== 'Done' ? 1000 : false;
     },
   });
+
+  const submissionDone = submissionDetail?.status === 'Done';
+  useEffect(() => {
+    if (!activeSubmissionId || submissionDone || submissionError || submissionWaitExpired) return;
+    const timeout = window.setTimeout(() => setSubmissionWaitExpired(true), SUBMISSION_WAIT_MS);
+    return () => window.clearTimeout(timeout);
+  }, [activeSubmissionId, submissionDone, submissionError, submissionWaitExpired]);
 
   useEffect(() => {
     if (submissionDetail?.status === 'Done') {
@@ -246,6 +259,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
       setConsoleTab('verdict');
     },
     onSuccess: (res) => {
+      setSubmissionWaitExpired(false);
       setActiveSubmissionId(res.id);
     },
     onError: (err) => {
@@ -265,7 +279,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
 
   const isJudging =
     submitMutation.isPending ||
-    (Boolean(activeSubmissionId) && !submissionError && submissionDetail?.status !== 'Done');
+    (Boolean(activeSubmissionId) && !submissionError && !submissionWaitExpired && !submissionDone);
   const actionsBusy = runMutation.isPending || isJudging || isFetchingSubmission;
 
   const handleRun = () => {
@@ -913,11 +927,23 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
                 <div className="py-8 text-center text-xs text-slate-500">
                   Chưa có lượt nộp bài nào trong phiên này. Bấm <b>Nộp bài (Submit)</b> để chấm toàn bộ test ẩn!
                 </div>
-              ) : submissionError ? (
+              ) : submissionError || (submissionWaitExpired && !submissionDone) ? (
                 <div role="alert" className="space-y-2 text-sm text-rose-700 dark:text-rose-300">
-                  <p>Bài đã được gửi, nhưng chưa lấy được kết quả chấm.</p>
-                  <p className="text-xs">{submissionError.message}</p>
-                  <Button variant="outline" size="sm" disabled={isFetchingSubmission} onClick={() => void refreshSubmission()}>
+                  <p>
+                    {submissionWaitExpired
+                      ? 'Hệ thống chấm đang bận. Bài đã được gửi.'
+                      : 'Bài đã được gửi, nhưng chưa lấy được kết quả chấm.'}
+                  </p>
+                  {submissionError && <p className="text-xs">{submissionError.message}</p>}
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={isFetchingSubmission}
+                    onClick={() => {
+                      setSubmissionWaitExpired(false);
+                      void refreshSubmission();
+                    }}
+                  >
                     {isFetchingSubmission ? 'Đang kiểm tra...' : 'Kiểm tra lại kết quả'}
                   </Button>
                 </div>

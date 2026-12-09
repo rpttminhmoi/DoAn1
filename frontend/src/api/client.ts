@@ -530,6 +530,7 @@ export const apiClient = {
           IE: 0,
         };
         const languageBreakdown: ManageDashboardStats['languageBreakdown'] = {
+          c: 0,
           cpp: 0,
           python: 0,
           java: 0,
