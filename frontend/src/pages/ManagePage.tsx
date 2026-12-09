@@ -340,6 +340,7 @@ export function ManagePage() {
   const openEditLessonModal = async (lessonId: string) => {
     try {
       const detail = await apiClient.getLesson(lessonId);
+      saveLessonMut.reset();
       setEditingLessonId(detail.id);
       setLessonForm({
         chapterId: detail.chapterId,
@@ -498,11 +499,7 @@ export function ManagePage() {
               ) : coursesError ? (
                 <Card className="p-6 text-center">
                   <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
-                    {getUserErrorMessage(
-                      coursesError,
-                      'Không tải được danh sách khóa học quản lý.',
-                      'API quản lý khóa học (/api/manage/courses) đang chờ Backend triển khai.'
-                    )}
+                    {getUserErrorMessage(coursesError, 'Không tải được danh sách khóa học quản lý.')}
                   </p>
                 </Card>
               ) : courses.length === 0 ? (
@@ -644,6 +641,7 @@ export function ManagePage() {
                             variant="outline"
                             size="sm"
                             onClick={() => {
+                              saveLessonMut.reset();
                               setEditingLessonId(null);
                               setLessonForm({
                                 chapterId: ch.id,
@@ -1068,14 +1066,16 @@ export function ManagePage() {
       {/* ==================== MODAL: LESSON MARKDOWN EDITOR ==================== */}
       <Modal
         open={lessonModalOpen}
-        onClose={() => setLessonModalOpen(false)}
+        onClose={() => {
+          if (!saveLessonMut.isPending) setLessonModalOpen(false);
+        }}
         title={editingLessonId ? 'Biên tập bài học Markdown' : 'Thêm bài học mới'}
         maxWidth="max-w-5xl"
       >
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            saveLessonMut.mutate();
+            if (!saveLessonMut.isPending) saveLessonMut.mutate();
           }}
           className="space-y-4"
         >
@@ -1132,12 +1132,23 @@ export function ManagePage() {
             </div>
           </div>
 
+          {saveLessonMut.error && (
+            <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+              {getUserErrorMessage(saveLessonMut.error, 'Không thể lưu bài học. Vui lòng thử lại.')}
+            </p>
+          )}
+
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setLessonModalOpen(false)}>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={saveLessonMut.isPending}
+              onClick={() => setLessonModalOpen(false)}
+            >
               Hủy
             </Button>
             <Button type="submit" disabled={saveLessonMut.isPending}>
-              Lưu bài học
+              {saveLessonMut.isPending ? 'Đang lưu...' : 'Lưu bài học'}
             </Button>
           </div>
         </form>

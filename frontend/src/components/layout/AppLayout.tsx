@@ -63,7 +63,7 @@ export function AppLayout() {
   return (
     <div className="min-h-screen flex flex-col bg-slate-50 dark:bg-slate-950">
       <header className="sticky top-0 z-40 h-16 border-b border-slate-200/80 dark:border-slate-800 bg-white/90 dark:bg-slate-900/90 backdrop-blur-md">
-        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-4">
+        <div className="max-w-7xl mx-auto h-full px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-4">
           <div className="flex items-center gap-6">
             <Link to="/" className="flex items-center gap-2.5 font-bold text-lg tracking-tight">
               <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-indigo-600 to-emerald-500 flex items-center justify-center text-white shadow-sm">
@@ -74,7 +74,7 @@ export function AppLayout() {
               </span>
             </Link>
 
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden xl:flex items-center gap-1">
               <NavLink to="/courses" className={navClass}>
                 <BookOpen className="w-4 h-4" />
                 Khóa học
@@ -127,7 +127,7 @@ export function AppLayout() {
               <button
                 onClick={handleResetDemo}
                 title="Khôi phục dữ liệu mẫu ban đầu"
-                className="p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                className="hidden sm:inline-flex p-2 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
               >
                 <RotateCcw className="w-4 h-4" />
               </button>
@@ -148,7 +148,7 @@ export function AppLayout() {
                   className="hidden sm:flex flex-col items-end leading-tight hover:opacity-80 transition-opacity"
                   title="Xem hồ sơ cá nhân & thống kê AC"
                 >
-                  <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                  <span className="max-w-28 truncate text-xs font-semibold text-slate-900 dark:text-slate-100 xl:max-w-40">
                     {user.displayName}
                   </span>
                   <RoleBadge role={user.role} />
@@ -175,7 +175,7 @@ export function AppLayout() {
                 </Link>
                 <Link
                   to="/register"
-                  className="inline-flex items-center justify-center h-8 px-3 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors"
+                  className="hidden sm:inline-flex items-center justify-center h-8 px-3 text-xs font-medium rounded-lg bg-indigo-600 text-white hover:bg-indigo-700 shadow-sm transition-colors"
                 >
                   Đăng ký
                 </Link>
@@ -184,7 +184,8 @@ export function AppLayout() {
             <button
               onClick={() => setMobileMenuOpen((v) => !v)}
               aria-label="Mở menu điều hướng"
-              className="md:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-expanded={mobileMenuOpen}
+              className="xl:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             >
               {mobileMenuOpen ? <X className="w-5 h-5" /> : <Menu className="w-5 h-5" />}
             </button>
@@ -192,7 +193,7 @@ export function AppLayout() {
         </div>
 
         {mobileMenuOpen && (
-          <div className="md:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 space-y-1">
+          <div className="xl:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 px-4 py-3 space-y-1">
             <NavLink to="/courses" className={navClass} onClick={() => setMobileMenuOpen(false)}>
               <BookOpen className="w-4 h-4" /> Khóa học
             </NavLink>
@@ -221,6 +222,24 @@ export function AppLayout() {
               <NavLink to="/admin/users" className={navClass} onClick={() => setMobileMenuOpen(false)}>
                 <ShieldCheck className="w-4 h-4" /> Cấp quyền
               </NavLink>
+            )}
+            {!user && (
+              <NavLink
+                to="/register"
+                className={(state) => cn(navClass(state), 'sm:hidden')}
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Đăng ký
+              </NavLink>
+            )}
+            {mock && (
+              <button
+                type="button"
+                onClick={handleResetDemo}
+                className={cn(navClass({ isActive: false }), 'sm:hidden')}
+              >
+                <RotateCcw className="w-4 h-4" /> Khôi phục dữ liệu mẫu
+              </button>
             )}
           </div>
         )}

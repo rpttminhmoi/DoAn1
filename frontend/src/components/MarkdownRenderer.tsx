@@ -1,12 +1,10 @@
-import React, { useState } from 'react';
+import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { Check, Copy } from 'lucide-react';
+import { ClipboardButton } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
 
-function PreWithCopy({ children, ...props }: React.HTMLAttributes<HTMLPreElement>) {
-  const [copied, setCopied] = useState(false);
-
+function PreWithCopy({ children }: { children: React.ReactNode }) {
   const extractText = (node: React.ReactNode): string => {
     if (typeof node === 'string' || typeof node === 'number') return String(node);
     if (Array.isArray(node)) return node.map(extractText).join('');
@@ -16,34 +14,14 @@ function PreWithCopy({ children, ...props }: React.HTMLAttributes<HTMLPreElement
     return '';
   };
 
-  const handleCopy = () => {
-    const raw = extractText(children).replace(/\n$/, '');
-    navigator.clipboard?.writeText(raw);
-    setCopied(true);
-    setTimeout(() => setCopied(false), 1800);
-  };
-
   return (
     <div className="relative group">
-      <button
-        type="button"
-        onClick={handleCopy}
-        className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 px-2 py-1 rounded-md text-[11px] font-medium bg-slate-800/90 text-slate-300 hover:text-white hover:bg-slate-700 border border-slate-700 opacity-80 group-hover:opacity-100 transition-opacity"
+      <ClipboardButton
+        text={extractText(children).replace(/\n$/, '')}
         title="Sao chép đoạn code"
-      >
-        {copied ? (
-          <>
-            <Check className="w-3 h-3 text-emerald-400" />
-            <span className="text-emerald-300">Đã chép</span>
-          </>
-        ) : (
-          <>
-            <Copy className="w-3 h-3" />
-            <span>Copy</span>
-          </>
-        )}
-      </button>
-      <pre {...props}>{children}</pre>
+        className="absolute right-2.5 top-2.5 rounded-md border border-slate-700 bg-slate-800/90 px-2 py-1 text-[11px] font-medium text-slate-100 hover:bg-slate-700"
+      />
+      <pre>{children}</pre>
     </div>
   );
 }
@@ -60,7 +38,12 @@ export function MarkdownRenderer({
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
         components={{
-          pre: ({ children, ...props }) => <PreWithCopy {...props}>{children}</PreWithCopy>,
+          pre: ({ children }) => <PreWithCopy>{children}</PreWithCopy>,
+          table: ({ children }) => (
+            <div className="my-4 overflow-x-auto" role="region" aria-label="Bảng trong nội dung" tabIndex={0}>
+              <table>{children}</table>
+            </div>
+          ),
         }}
       >
         {content}

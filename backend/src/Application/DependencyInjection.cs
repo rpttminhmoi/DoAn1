@@ -1,7 +1,10 @@
 using CodeForge.Application.Auth;
 using CodeForge.Application.Courses;
+using CodeForge.Application.Judging;
+using CodeForge.Application.Leaderboard;
 using CodeForge.Application.Lessons;
 using CodeForge.Application.Problems;
+using CodeForge.Application.Submissions;
 using CodeForge.Domain.Entities;
 using FluentValidation;
 using Microsoft.AspNetCore.Identity;
@@ -26,8 +29,13 @@ public static class DependencyInjection
 
         services.AddScoped<AuthService>();
         services.AddScoped<CourseService>();
+        services.AddScoped<CourseManageService>();
+        services.AddScoped<LeaderboardService>();
         services.AddScoped<LessonService>();
         services.AddScoped<ProblemService>();
+        services.AddScoped<RunService>();
+        services.AddScoped<SubmissionService>();
+        services.AddScoped<SubmissionJudge>();
 
         return services;
     }

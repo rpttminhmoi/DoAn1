@@ -70,6 +70,11 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
     await expect(page.getByText(/AC · Đúng hoàn toàn/i)).toBeVisible({ timeout: 10_000 });
     await expect(page.getByText(/Chúc mừng! Bạn đã hoàn thành/i)).toBeVisible();
 
+    await page.setViewportSize({ width: 375, height: 667 });
+    await expect.poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    ).toBeLessThanOrEqual(1);
+
     // Click "Học bài tiếp theo" directly from the Problem AC banner -> lands on newly unlocked Lesson 3!
     await page.getByRole('link', { name: /Học bài tiếp theo/i }).click();
     await expect(page).toHaveURL(/\/lessons\/[^/?#]+/);
@@ -185,6 +190,13 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
   }) => {
     await page.setViewportSize({ width: 375, height: 667 });
     await page.goto('/login');
+    await expect.poll(() =>
+      page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    ).toBeLessThanOrEqual(1);
+    await page.getByLabel('Mở menu điều hướng').click();
+    await expect(page.locator('header').getByRole('link', { name: 'Đăng ký', exact: true })).toBeVisible();
+    await expect(page.locator('header').getByRole('button', { name: 'Khôi phục dữ liệu mẫu' })).toBeVisible();
+    await page.getByLabel('Mở menu điều hướng').click();
     await page.getByRole('button', { name: /Moi \(Người học\)/i }).click();
     await expect(page).toHaveURL(/\/courses/);
 
@@ -192,9 +204,22 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
     await page.getByRole('link', { name: 'Lịch sử nộp' }).click();
     await expect(page).toHaveURL(/\/submissions/);
 
+    const filter = page.getByPlaceholder(/Lọc mã bài/);
+    await filter.fill('SUM2');
+    await expect(page).toHaveURL(/problem=SUM2/);
+    await page.goBack();
+    await expect(filter).toHaveValue('');
+
     await expect(page.getByText('Đã khóa').first()).toBeVisible();
-    await page.getByRole('button', { name: 'Xem code' }).first().click();
+    const showCode = page.getByRole('button', { name: 'Xem code' }).first();
+    await showCode.click();
     await expect(page.getByText(/Mã nguồn đã nộp/i)).toBeVisible();
+    await expect(page.getByRole('dialog')).toBeFocused();
+    await page.keyboard.press('Tab');
+    await expect(page.getByRole('button', { name: 'Đóng hộp thoại' })).toBeFocused();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('dialog')).toHaveCount(0);
+    await expect(showCode).toBeFocused();
   });
 
   test('Scenario 5: P2 Flow — Locked Editorial before AC -> AI Hint -> Discussion -> Submit AC unlocks Editorial', async ({

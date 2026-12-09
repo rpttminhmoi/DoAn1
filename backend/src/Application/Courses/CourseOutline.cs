@@ -6,14 +6,14 @@ namespace CodeForge.Application.Courses;
 
 /// <summary>
 /// Lesson order, completion and sequential locking, shared by the course, lesson and problem services.
-/// A lesson is completed when it has a LessonProgress row, or when it has a problem and the user has an AC submission for it.
+/// Lessons with problems require an AC submission. Theory lessons use manual progress.
 /// </summary>
 public static class CourseOutline
 {
     public static Task<List<OutlineLesson>> GetLessonsAsync(IAppDbContext db, Guid courseId, CancellationToken ct) =>
         db.Lessons.AsNoTracking()
             .Where(l => l.Chapter.CourseId == courseId)
-            .OrderBy(l => l.Chapter.OrderIndex).ThenBy(l => l.OrderIndex)
+            .OrderBy(l => l.Chapter.OrderIndex).ThenBy(l => l.Chapter.Id).ThenBy(l => l.OrderIndex).ThenBy(l => l.Id)
             .Select(l => new OutlineLesson(
                 l.Id,
                 l.ChapterId,
@@ -40,13 +40,15 @@ public static class CourseOutline
         if (userId is not { } uid || lessons.Count == 0)
             return [];
 
-        var lessonIds = lessons.Select(l => l.LessonId).ToList();
+        var theoryLessonIds = lessons.Where(l => l.ProblemId == null).Select(l => l.LessonId).ToList();
         var problemIds = lessons.Where(l => l.ProblemId.HasValue).Select(l => l.ProblemId!.Value).Distinct().ToList();
 
-        var completed = await db.LessonProgress.AsNoTracking()
-            .Where(p => p.UserId == uid && lessonIds.Contains(p.LessonId))
-            .Select(p => p.LessonId)
-            .ToListAsync(ct);
+        var completed = theoryLessonIds.Count == 0
+            ? []
+            : await db.LessonProgress.AsNoTracking()
+                .Where(p => p.UserId == uid && theoryLessonIds.Contains(p.LessonId))
+                .Select(p => p.LessonId)
+                .ToListAsync(ct);
 
         var solved = problemIds.Count == 0
             ? []
@@ -74,7 +76,7 @@ public static class CourseOutline
         {
             if (!previousCompleted)
                 locked.Add(lesson.Id);
-            previousCompleted = completed.Contains(lesson.Id);
+            previousCompleted = previousCompleted && completed.Contains(lesson.Id);
         }
         return locked;
     }

@@ -22,19 +22,27 @@ import { formatDateTime } from '@/lib/utils';
 export function SubmissionsPage() {
   const { user } = useAuth();
   const [searchParams, setSearchParams] = useSearchParams();
-  const initialProblem = searchParams.get('problem') || '';
-
-  const [onlyMine, setOnlyMine] = useState<boolean>(false);
-  const [problemFilter, setProblemFilter] = useState<string>(initialProblem);
-  const [page, setPage] = useState<number>(1);
+  const problemFilter = searchParams.get('problem') ?? '';
+  const onlyMine = searchParams.get('onlyMine') === 'true';
+  const requestedPage = Number(searchParams.get('page'));
+  const page = Number.isSafeInteger(requestedPage) && requestedPage > 0
+    ? Math.min(requestedPage, 2147483647)
+    : 1;
   const [selectedId, setSelectedId] = useState<string | null>(null);
+
+  const setFilter = (key: 'problem' | 'onlyMine' | 'page', value: string) => {
+    const next = new URLSearchParams(searchParams);
+    if (value) next.set(key, value);
+    else next.delete(key);
+    if (key !== 'page') next.delete('page');
+    if (next.toString() !== searchParams.toString()) setSearchParams(next);
+  };
 
   const { data, isLoading, error, isFetching, refetch } = useQuery({
     queryKey: ['submissions', { onlyMine, userId: user?.id, problemFilter, page }],
     queryFn: () =>
       apiClient.getSubmissions({
         onlyMine,
-        userId: onlyMine ? user?.id : undefined,
         problem: problemFilter,
         page,
         pageSize: 12,
@@ -70,10 +78,8 @@ export function SubmissionsPage() {
           <div className="inline-flex rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-1">
             <button
               type="button"
-              onClick={() => {
-                setOnlyMine(false);
-                setPage(1);
-              }}
+              aria-pressed={!onlyMine}
+              onClick={() => setFilter('onlyMine', '')}
               className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
                 !onlyMine
                   ? 'bg-indigo-600 text-white'
@@ -84,10 +90,8 @@ export function SubmissionsPage() {
             </button>
             <button
               type="button"
-              onClick={() => {
-                setOnlyMine(true);
-                setPage(1);
-              }}
+              aria-pressed={onlyMine}
+              onClick={() => setFilter('onlyMine', 'true')}
               className={`px-3 py-1 rounded-md text-xs font-semibold transition-colors ${
                 onlyMine
                   ? 'bg-indigo-600 text-white'
@@ -104,13 +108,7 @@ export function SubmissionsPage() {
               className="pl-9"
               placeholder="Lọc mã bài (SUM2)..."
               value={problemFilter}
-              onChange={(e) => {
-                const v = e.target.value;
-                setProblemFilter(v);
-                setPage(1);
-                if (v) setSearchParams({ problem: v });
-                else setSearchParams({});
-              }}
+              onChange={(e) => setFilter('problem', e.target.value)}
             />
           </div>
         </div>
@@ -142,11 +140,7 @@ export function SubmissionsPage() {
                 <tr>
                   <td colSpan={8} className="px-4 py-12 text-center">
                     <p role="alert" className="mb-2 text-sm text-rose-700 dark:text-rose-300">
-                      {getUserErrorMessage(
-                        error,
-                        'Không tải được lịch sử nộp bài.',
-                        'Tính năng lịch sử nộp bài và chấm code đang được hoàn thiện ở Backend.'
-                      )}
+                      {getUserErrorMessage(error, 'Không tải được lịch sử nộp bài.')}
                     </p>
                     <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>
                       Tải lại
@@ -211,20 +205,25 @@ export function SubmissionsPage() {
           </table>
         </div>
 
-        {totalPages > 1 && (
+        {(totalPages > 1 || page > 1) && (
           <div className="px-4 py-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs text-slate-500">
             <span>
               Trang {page} / {totalPages}
             </span>
             <div className="flex gap-2">
-              <Button variant="outline" size="sm" disabled={page <= 1} onClick={() => setPage((p) => p - 1)}>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={page <= 1}
+                onClick={() => setFilter('page', String(Math.min(page - 1, totalPages)))}
+              >
                 Trước
               </Button>
               <Button
                 variant="outline"
                 size="sm"
                 disabled={page >= totalPages}
-                onClick={() => setPage((p) => p + 1)}
+                onClick={() => setFilter('page', String(page + 1))}
               >
                 Sau
               </Button>

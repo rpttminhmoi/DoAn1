@@ -1,4 +1,5 @@
 using CodeForge.Application.Abstractions;
+using CodeForge.Infrastructure.Judging;
 using CodeForge.Infrastructure.Persistence;
 using CodeForge.Infrastructure.Persistence.Seed;
 using Microsoft.EntityFrameworkCore;
@@ -21,6 +22,7 @@ public static class DependencyInjection
             .UseSnakeCaseNamingConvention());
         services.AddScoped<IAppDbContext>(sp => sp.GetRequiredService<AppDbContext>());
         services.AddScoped<DbSeeder>();
+        services.AddSingleton<IJudgeClient, DockerJudgeClient>();
 
         return services;
     }

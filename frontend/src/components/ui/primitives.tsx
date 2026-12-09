@@ -1,5 +1,5 @@
 import React from 'react';
-import { X } from 'lucide-react';
+import { Check, Copy, X } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import type { Difficulty, SubmissionStatus, UserRole, Verdict } from '@/types/api';
 
@@ -49,6 +49,41 @@ export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   }
 );
 Button.displayName = 'Button';
+
+export function ClipboardButton({ text, title, className }: { text: string; title: string; className?: string }) {
+  const [status, setStatus] = React.useState<'idle' | 'copied' | 'failed'>('idle');
+
+  React.useEffect(() => {
+    if (status !== 'copied') return;
+    const timeout = window.setTimeout(() => setStatus('idle'), 1800);
+    return () => window.clearTimeout(timeout);
+  }, [status]);
+
+  const copyText = async () => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setStatus('copied');
+    } catch {
+      setStatus('failed');
+    }
+  };
+
+  return (
+    <button
+      type="button"
+      onClick={() => void copyText()}
+      title={title}
+      className={cn('inline-flex max-w-full items-center gap-1', className)}
+    >
+      {status === 'copied'
+        ? <Check className="h-3 w-3 shrink-0" aria-hidden="true" />
+        : <Copy className="h-3 w-3 shrink-0" aria-hidden="true" />}
+      <span role="status">
+        {status === 'copied' ? 'Đã sao chép' : status === 'failed' ? 'Không thể sao chép' : 'Sao chép'}
+      </span>
+    </button>
+  );
+}
 
 export function Card({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
   return (
@@ -233,34 +268,69 @@ export function Modal({
   maxWidth?: string;
 }) {
   const titleId = React.useId();
+  const panelRef = React.useRef<HTMLDivElement>(null);
 
   React.useEffect(() => {
     if (!open) return;
-    const handler = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose();
+    const opener = document.activeElement;
+    panelRef.current?.focus();
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
-    window.addEventListener('keydown', handler);
-    return () => window.removeEventListener('keydown', handler);
+  }, [open]);
+
+  React.useEffect(() => {
+    if (!open) return;
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      const panel = panelRef.current;
+      if (!panel) return;
+
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        event.stopPropagation();
+        onClose();
+        return;
+      }
+      if (event.key !== 'Tab') return;
+
+      const tabStops = Array.from(panel.querySelectorAll<HTMLElement>(
+        'a[href], button, input, select, textarea, [tabindex], [contenteditable="true"]'
+      )).filter(element => element.tabIndex >= 0 && !element.matches(':disabled') && element.getClientRects().length > 0);
+      const first = tabStops[0];
+      const last = tabStops[tabStops.length - 1];
+      const active = document.activeElement;
+      if (!first || !panel.contains(active) || active === panel || active === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last ?? panel : first ?? panel).focus();
+      }
+    };
+
+    document.addEventListener('keydown', handleKeyDown);
+    return () => document.removeEventListener('keydown', handleKeyDown);
   }, [open, onClose]);
 
   if (!open) return null;
+
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/60 backdrop-blur-sm">
       <div
+        ref={panelRef}
+        tabIndex={-1}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
         className={cn(
-          'w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl max-h-[90vh] flex flex-col',
+          'w-full rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl max-h-[90vh] flex flex-col focus:outline-none',
           maxWidth
         )}
       >
-        <div className="flex items-center justify-between px-5 py-4 border-b border-slate-200 dark:border-slate-800">
-          <h3 id={titleId} className="text-base font-semibold text-slate-900 dark:text-white">{title}</h3>
+        <div className="flex items-center justify-between gap-3 px-5 py-4 border-b border-slate-200 dark:border-slate-800">
+          <h3 id={titleId} className="min-w-0 break-words text-base font-semibold text-slate-900 dark:text-white">{title}</h3>
           <button
             onClick={onClose}
             aria-label="Đóng hộp thoại"
-            className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="shrink-0 p-1.5 rounded-lg text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
           >
             <X className="w-4 h-4" />
           </button>

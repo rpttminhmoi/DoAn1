@@ -129,7 +129,7 @@ describe('CodeForge API, Security RBAC & Judge Engine Suite', () => {
       ).rejects.toMatchObject({ status: 404 });
     });
 
-    it('enforces sequential lesson lock (F12) and unlocks next lesson upon completion (F7)', async () => {
+    it('rejects completion for locked lessons and requires AC for lessons with a problem (F7, F12)', async () => {
       const learner = await apiClient.login('learner@bkcode.vn', 'Learner@123');
       setStoredToken(learner.accessToken);
 
@@ -142,15 +142,10 @@ describe('CodeForge API, Security RBAC & Judge Engine Suite', () => {
 
       // Direct URL access to locked Lesson 3 must fail with 403
       await expect(apiClient.getLesson('l-cpp-3')).rejects.toMatchObject({ status: 403 });
-
-      // Complete Lesson 2 -> Lesson 3 unlocks and progress jumps to 40%
-      await apiClient.completeLesson('l-cpp-2');
+      await expect(apiClient.completeLesson('l-cpp-3')).rejects.toMatchObject({ status: 403 });
+      await expect(apiClient.completeLesson('l-cpp-2')).resolves.toEqual({ completed: false });
       const after = await apiClient.getCourseBySlug('cpp-co-ban');
-      expect(after.progressPercent).toBe(40);
-      const flatAfter = after.chapters.flatMap((c) => c.lessons);
-      expect(flatAfter.find((l) => l.id === 'l-cpp-3')?.isLocked).toBe(false);
-      const lesson3 = await apiClient.getLesson('l-cpp-3');
-      expect(lesson3.id).toBe('l-cpp-3');
+      expect(after.progressPercent).toBe(20);
     });
 
     it('tracks course enrollment and exposes learner progress to course Author (F19)', async () => {
@@ -239,6 +234,9 @@ describe('CodeForge API, Security RBAC & Judge Engine Suite', () => {
 
       const lesson2 = await apiClient.getLesson('l-cpp-2');
       expect(lesson2.isCompleted).toBe(true);
+      await expect(apiClient.completeLesson('l-cpp-2')).resolves.toEqual({ completed: true });
+      expect((await apiClient.getCourseBySlug('cpp-co-ban')).progressPercent).toBe(40);
+      await expect(apiClient.getLesson('l-cpp-3')).resolves.toMatchObject({ id: 'l-cpp-3' });
     });
   });
 
@@ -534,6 +532,41 @@ describe('CodeForge API, Security RBAC & Judge Engine Suite', () => {
         expect(eventFired).toBe(true);
       } finally {
         window.removeEventListener(AUTH_UNAUTHORIZED_EVENT, listener);
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('sends history filters to the Live API and gives onlyMine priority', async () => {
+      setApiMode('live');
+      const userId = '10000000-0000-0000-0000-000000000003';
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () =>
+        Response.json({ items: [], total: 0, page: 1, pageSize: 20 })
+      );
+
+      try {
+        await apiClient.getSubmissions({ onlyMine: true, userId, problem: 'SUM2', page: 2, pageSize: 12 });
+        expect(fetchSpy.mock.calls[0][0]).toBe('/api/submissions?problem=SUM2&onlyMine=true&page=2&pageSize=12');
+
+        await apiClient.getSubmissions({ userId });
+        expect(fetchSpy.mock.calls[1][0]).toBe(`/api/submissions?user=${userId}`);
+      } finally {
+        fetchSpy.mockRestore();
+      }
+    });
+
+    it('sends null for an unset lesson problem and preserves a selected problem in Live mode', async () => {
+      setApiMode('live');
+      const input = { chapterId: 'chapter-id', title: 'Lesson', contentMarkdown: '# Lesson', orderIndex: 1 };
+      const problemId = '50000000-0000-0000-0000-000000000001';
+      const fetchSpy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(null, { status: 204 }));
+
+      try {
+        await apiClient.upsertLesson(null, { ...input, problemId: '' });
+        await apiClient.upsertLesson('lesson-id', { ...input, problemId });
+        await apiClient.upsertLesson('lesson-id', { ...input, problemId: '' });
+        expect(fetchSpy.mock.calls.map(([, options]) => JSON.parse(String(options?.body)).problemId))
+          .toEqual([null, problemId, null]);
+      } finally {
         fetchSpy.mockRestore();
       }
     });
