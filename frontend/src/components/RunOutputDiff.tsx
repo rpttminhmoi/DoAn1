@@ -28,11 +28,22 @@ export function RunOutputDiff({
   runResult: RunCodeResponse;
   sampleTestCases: TestCase[];
 }) {
-  if (runResult.compileOutput) {
+  if (runResult.verdict !== 'OK') {
+    const messages = {
+      CE: 'Biên dịch thất bại (CE).',
+      RE: 'Chương trình gặp lỗi khi chạy (RE).',
+      TLE: 'Chạy thử vượt giới hạn thời gian (TLE).',
+    };
+    const output = [runResult.compileOutput, runResult.stderr, runResult.stdout].filter(Boolean).join('\n');
     return (
-      <pre className="min-h-[116px] p-3 rounded-lg bg-rose-950 text-rose-200 font-mono text-xs overflow-x-auto whitespace-pre-wrap">
-        {runResult.compileOutput}
-      </pre>
+      <div role="alert" className="space-y-2">
+        <p className="text-xs font-semibold text-rose-700 dark:text-rose-300">{messages[runResult.verdict]}</p>
+        {output && (
+          <pre className="min-h-[86px] p-3 rounded-lg bg-rose-950 text-rose-200 font-mono text-xs overflow-x-auto whitespace-pre-wrap">
+            {output}
+          </pre>
+        )}
+      </div>
     );
   }
 
@@ -44,9 +55,9 @@ export function RunOutputDiff({
     );
   }
 
-  const inputNorm = normalizeJudgeLines(customInput).join('\n');
+  const inputNorm = customInput.replace(/\r\n/g, '\n');
   const matchedIdx = sampleTestCases.findIndex(
-    (tc) => normalizeJudgeLines(tc.input).join('\n') === inputNorm
+    (tc) => tc.input.replace(/\r\n/g, '\n') === inputNorm
   );
   const matchedSample = matchedIdx >= 0 ? sampleTestCases[matchedIdx] : null;
 

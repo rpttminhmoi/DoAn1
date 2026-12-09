@@ -1,6 +1,6 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { BookOpen, CheckCircle2, Code2, Flame, Send, User as UserIcon } from 'lucide-react';
+import { BookOpen, CheckCircle2, Flame, Send, User as UserIcon } from 'lucide-react';
 import { apiClient, getUserErrorMessage, isEndpointUnavailableError } from '@/api/client';
 import { useAuth } from '@/context/AuthContext';
 import {
@@ -14,6 +14,7 @@ import { formatDateTime } from '@/lib/utils';
 import type { ProgrammingLanguage } from '@/types/api';
 
 const LANG_LABELS: Record<ProgrammingLanguage, string> = {
+  c: 'C17',
   cpp: 'C++ 14',
   python: 'Python 3.12',
   java: 'Java 21',
@@ -142,7 +143,7 @@ export function ProfilePage() {
           </div>
 
           <div className="space-y-3 pt-1">
-            {(['cpp', 'python', 'java'] as ProgrammingLanguage[]).map((lang) => {
+            {(Object.keys(LANG_LABELS) as ProgrammingLanguage[]).map((lang) => {
               const cnt = profile.languageCounts[lang] || 0;
               const pct =
                 profile.totalSubmissions > 0 ? Math.round((cnt / profile.totalSubmissions) * 100) : 0;

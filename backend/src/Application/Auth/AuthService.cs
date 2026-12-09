@@ -29,7 +29,16 @@ public class AuthService(
         user.PasswordHash = hasher.HashPassword(user, request.Password);
 
         db.Users.Add(user);
-        await db.SaveChangesAsync(ct);
+        try
+        {
+            await db.SaveChangesAsync(ct);
+        }
+        catch (DbUpdateException)
+        {
+            if (await db.Users.AnyAsync(u => u.Email == email, ct))
+                throw new ConflictException(ErrorMessages.EmailAlreadyUsed);
+            throw;
+        }
 
         return new AuthResponse(tokens.Create(user), UserResponse.From(user));
     }

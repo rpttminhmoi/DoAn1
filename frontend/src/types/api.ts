@@ -11,7 +11,7 @@ export type CourseStatus = 'Draft' | 'Published';
 export type CourseLevel = 'Beginner' | 'Intermediate' | 'Advanced';
 
 export type Difficulty = 'Easy' | 'Medium' | 'Hard';
-export type ProgrammingLanguage = 'cpp' | 'python' | 'java';
+export type ProgrammingLanguage = 'cpp' | 'python' | 'java' | 'c';
 
 export type SubmissionStatus = 'Pending' | 'Judging' | 'Done';
 export type Verdict = 'AC' | 'WA' | 'TLE' | 'MLE' | 'RE' | 'CE' | 'IE';

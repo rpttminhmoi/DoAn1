@@ -231,8 +231,8 @@ function analyzeSourceCode(
     if (v === 'CE') {
       return {
         compileError:
-          language === 'cpp'
-            ? "main.cpp:8:5: error: expected ';' before 'return'"
+          language === 'cpp' || language === 'c'
+            ? `main.${language}:8:5: error: expected ';' before 'return'`
             : language === 'java'
             ? 'Main.java:6: error: reached end of file while parsing'
             : 'SyntaxError: invalid syntax (line 4)',
@@ -241,7 +241,7 @@ function analyzeSourceCode(
     return { forcedVerdict: v };
   }
 
-  if (language === 'cpp' && !/int\s+main\s*\(/.test(trimmed)) {
+  if ((language === 'cpp' || language === 'c') && !/int\s+main\s*\(/.test(trimmed)) {
     return {
       compileError:
         "usr/bin/ld: /usr/lib/gcc/x86_64-linux-gnu/14/../../../x86_64-linux-gnu/Scrt1.o: in function `_start': undefined reference to `main'\ncollect2: error: ld returned 1 exit status",
@@ -347,7 +347,7 @@ function computeReferenceOutput(problemCode: string | undefined, input: string):
 }
 
 function baseMetricsForLang(lang: ProgrammingLanguage): { timeMs: number; memoryKb: number } {
-  if (lang === 'cpp') return { timeMs: 14, memoryKb: 3480 };
+  if (lang === 'cpp' || lang === 'c') return { timeMs: 14, memoryKb: 3480 };
   if (lang === 'python') return { timeMs: 42, memoryKb: 9320 };
   return { timeMs: 98, memoryKb: 34800 };
 }
@@ -773,7 +773,7 @@ export const mockApi = {
       // Realistic overflow check on SUM2 if user used 32-bit int in C++/Java
       const has32BitOverflowOnSum2 =
         prob.code === 'SUM2' &&
-        ((req.language === 'cpp' && !/long\s+long|int64_t/.test(req.sourceCode)) ||
+        (((req.language === 'cpp' || req.language === 'c') && !/long\s+long|int64_t/.test(req.sourceCode)) ||
           (req.language === 'java' && !/\blong\b|BigInteger/.test(req.sourceCode)));
 
       // Naive O(N) loop check on PRIME
@@ -1380,6 +1380,7 @@ export const mockApi = {
 
     const userSubs = db.submissions.filter((s) => s.userId === user.id && s.status === 'Done');
     const languageCounts: Record<ProgrammingLanguage, number> = {
+      c: 0,
       cpp: 0,
       python: 0,
       java: 0,
@@ -1398,7 +1399,7 @@ export const mockApi = {
 
     let favoriteLanguage: ProgrammingLanguage | null = null;
     let maxLangCount = 0;
-    (['cpp', 'python', 'java'] as ProgrammingLanguage[]).forEach((lang) => {
+    (Object.keys(languageCounts) as ProgrammingLanguage[]).forEach((lang) => {
       if (languageCounts[lang] > maxLangCount) {
         maxLangCount = languageCounts[lang];
         favoriteLanguage = lang;
@@ -1706,7 +1707,7 @@ export const mockApi = {
 
     if (
       codeUpper === 'SUM2' &&
-      req.language === 'cpp' &&
+      (req.language === 'cpp' || req.language === 'c') &&
       !/long\s+long|int64_t/.test(req.sourceCode)
     ) {
       notes.push(
@@ -1789,6 +1790,7 @@ export const mockApi = {
       IE: 0,
     };
     const languageBreakdown: Record<ProgrammingLanguage, number> = {
+      c: 0,
       cpp: 0,
       python: 0,
       java: 0,

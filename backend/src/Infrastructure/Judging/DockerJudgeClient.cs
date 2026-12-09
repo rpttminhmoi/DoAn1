@@ -18,7 +18,7 @@ public sealed class DockerJudgeClient(IConfiguration config, ILogger<DockerJudge
     private const string MetricsMarker = "\n__CODEFORGE_METRICS__ ";
     private readonly SemaphoreSlim slots = new(2, 2);
 
-    private const string ExecutionScript = """
+    private static readonly string ExecutionScript = """
         started=$(date +%s%N)
         limit="$1"
         shift
@@ -34,13 +34,15 @@ public sealed class DockerJudgeClient(IConfiguration config, ILogger<DockerJudge
         done
         printf '\n__CODEFORGE_METRICS__ %s %s\n' "$(((ended-started)/1000000))" "$((bytes/1024))" >&2
         exit "$result"
-        """;
+        """.ReplaceLineEndings("\n");
 
     public async Task<JudgeExecution> ExecuteAsync(ProgrammingLanguage language, string sourceCode,
         IReadOnlyList<string> inputs, int timeLimitMs, int memoryLimitKb, CancellationToken ct)
     {
         var program = language switch
         {
+            ProgrammingLanguage.C => new ProgramSpec("gcc:14", "main.c",
+                "gcc -O2 -std=c17 main.c -lm -o program", ["/work/program"]),
             ProgrammingLanguage.Cpp => new ProgramSpec("gcc:14", "main.cpp",
                 "g++ -O2 -std=c++17 main.cpp -o program", ["/work/program"]),
             ProgrammingLanguage.Python => new ProgramSpec("python:3.12-slim", "main.py",

@@ -1,6 +1,6 @@
 # CodeForge — Nền tảng học lập trình và chấm bài tự động
 
-CodeForge là đồ án học lập trình theo lộ trình khóa học, chương và bài học. Người học đọc bài, viết code bằng C++, Python hoặc Java trong Monaco Editor, chạy thử với dữ liệu tự nhập và nộp bài để chấm.
+CodeForge là đồ án học lập trình theo lộ trình khóa học, chương và bài học. Người học đọc bài, viết code bằng C17, C++, Python hoặc Java trong Monaco Editor, chạy thử với dữ liệu tự nhập và nộp bài để chấm.
 
 ## Chạy nhanh bằng Mock
 
@@ -64,6 +64,15 @@ npm run dev
 Nếu thanh điều hướng trên desktop đang hiện **Mock API**, bấm nút đó để chuyển sang **Live API** rồi đăng nhập lại. Vite chuyển các yêu cầu `/api` sang backend. [Mở CodeForge](http://localhost:5173)
 
 ### Thử một luồng học
+
+Với PostgreSQL mới, khởi động API ở môi trường Development một lần để tạo bảng và tài khoản mẫu. Tệp SQL tra chủ sở hữu theo email `author@bkcode.vn` và gán khóa **Kỹ thuật lập trình cơ bản với C** cùng 20 bài thực hành cho tài khoản này, kể cả khi nhập lại. Mở PowerShell ở thư mục gốc và chạy lệnh sau với PostgreSQL của Docker Compose local.
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding utf8 backend/data/c-course-practice.sql | docker compose --env-file .env -f deploy/docker-compose.dev.yml exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+Mở **Khóa học** trong chế độ Live để xem 7 chương, 20 bài học và 20 bài thực hành. Có thể chạy lại lệnh trên cùng cơ sở dữ liệu. [Đề cương khóa C](docs/c-programming-course-outline.md)
 
 1. Đăng nhập với vai trò **Learner**, mở khóa C++ cơ bản và đọc bài đầu tiên.
 2. Mở bài tập đính kèm, chạy thử rồi nộp lời giải. Với bài **SUM2**, input `3 5` cho kết quả `8`.
