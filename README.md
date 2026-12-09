@@ -65,7 +65,7 @@ Nếu thanh điều hướng trên desktop đang hiện **Mock API**, bấm nút
 
 ### Thử một luồng học
 
-Để thêm khóa **Kỹ thuật lập trình cơ bản với C** trên máy demo, khởi động API ở môi trường Development để tạo bảng và tài khoản mẫu Miz. Sau đó mở PowerShell ở thư mục gốc và chạy lệnh sau với PostgreSQL của Docker Compose local.
+Với PostgreSQL mới, khởi động API ở môi trường Development một lần để tạo bảng và tài khoản mẫu. Tệp SQL tra chủ sở hữu theo email `author@bkcode.vn` và gán khóa **Kỹ thuật lập trình cơ bản với C** cùng 20 bài thực hành cho tài khoản này, kể cả khi nhập lại. Mở PowerShell ở thư mục gốc và chạy lệnh sau với PostgreSQL của Docker Compose local.
 
 ```powershell
 $OutputEncoding = [System.Text.UTF8Encoding]::new($false)

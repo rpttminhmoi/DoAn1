@@ -186,27 +186,29 @@ DO $import$
 DECLARE
     course courses%ROWTYPE;
     course_slug CONSTANT text := 'ky-thuat-lap-trinh-co-ban-voi-c';
-    seed_author_id uuid;
+    author_email CONSTANT text := 'author@bkcode.vn';
+    author_id uuid;
     chapter_id_for_lesson uuid;
     exercise course_practice%ROWTYPE;
     lesson lessons%ROWTYPE;
     problem_id_to_link uuid;
 BEGIN
     PERFORM pg_advisory_xact_lock(hashtextextended(course_slug, 0));
+    SELECT id INTO author_id FROM users
+    WHERE email = author_email AND role IN ('Author', 'Admin') FOR SHARE;
+    IF NOT FOUND THEN
+        RAISE EXCEPTION 'Cần tài khoản % có quyền Author hoặc Admin để nhập khóa học.', author_email;
+    END IF;
     SELECT * INTO course FROM courses WHERE slug = course_slug FOR UPDATE;
     IF NOT FOUND THEN
-        -- The Development seeder assigns this stable ID to the course author, Miz.
-        SELECT id INTO seed_author_id FROM users
-        WHERE id = '10000000-0000-0000-0000-000000000002' AND role IN ('Author', 'Admin');
-        IF NOT FOUND THEN
-            RAISE EXCEPTION 'Thiếu tài khoản tác giả mẫu Miz. Hãy khởi động API ở môi trường Development với dữ liệu mẫu trước khi nhập khóa học.';
-        END IF;
         INSERT INTO courses (id, owner_id, slug, title, description, level, status,
                              order_index, sequential_lock, created_at)
-        VALUES (gen_random_uuid(), seed_author_id, course_slug, 'Kỹ thuật lập trình cơ bản với C',
+        VALUES (gen_random_uuid(), author_id, course_slug, 'Kỹ thuật lập trình cơ bản với C',
                 'Khóa học dành cho người mới bắt đầu, dựa trên Bài giảng Kỹ thuật lập trình (2013). Gồm 20 bài từ thuật toán, lập trình C và cấu trúc dữ liệu đến xử lý tệp và ôn tập.',
                 'Beginner', 'Published', (SELECT coalesce(max(order_index), 0) + 1 FROM courses), false, now())
         RETURNING * INTO course;
+    ELSIF course.owner_id <> author_id THEN
+        UPDATE courses SET owner_id = author_id, updated_at = now() WHERE id = course.id;
     END IF;
 
     FOR exercise IN SELECT * FROM course_practice ORDER BY code LOOP
@@ -217,6 +219,8 @@ BEGIN
                            WHERE ch.course_id = course.id AND l.problem_id = problem_id_to_link) THEN
                 RAISE EXCEPTION 'Problem code % already exists on a different link', exercise.code;
             END IF;
+            UPDATE problems SET owner_id = author_id, updated_at = now()
+            WHERE id = problem_id_to_link AND owner_id <> author_id;
             CONTINUE;
         END IF;
 
@@ -247,7 +251,7 @@ BEGIN
 
         INSERT INTO problems (id, owner_id, code, title, statement_markdown, difficulty,
                               time_limit_ms, memory_limit_kb, tags, is_public, created_at)
-        VALUES (gen_random_uuid(), course.owner_id, exercise.code, exercise.title,
+        VALUES (gen_random_uuid(), author_id, exercise.code, exercise.title,
                 concat_ws(E'\n\n', exercise.task, '## Dữ liệu vào', exercise.input_format,
                           '## Dữ liệu ra', exercise.output_format),
                 exercise.difficulty, 1000, 262144, ARRAY['C17', exercise.topic], true, now())
