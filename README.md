@@ -1,46 +1,109 @@
-# Đồ Án I — Nền tảng học lập trình trực tuyến & Chấm bài tự động (CodeForge)
+# CodeForge — Nền tảng học lập trình và chấm bài tự động
 
-Hệ thống học lập trình theo lộ trình khóa học (kiểu Codelearn) tích hợp máy chấm mã nguồn tự động theo bộ test (kiểu VNOJ).
+CodeForge là đồ án học lập trình theo lộ trình khóa học, chương và bài học. Người học đọc bài, viết code bằng C++, Python hoặc Java trong Monaco Editor, chạy thử với dữ liệu tự nhập và nộp bài để chấm.
 
-## Cấu trúc thư mục
+## Chạy nhanh bằng Mock
 
-- `frontend/` — Ứng dụng giao diện người dùng (React 18 + Vite + TypeScript + Tailwind CSS + Monaco Editor Offline + TanStack Query).
-- `backend/` — ASP.NET Core .NET 10 + EF Core + PostgreSQL (`App.sln`: Api / Application / Domain / Infrastructure).
-- `deploy/` — `docker-compose.dev.yml` chạy Postgres cho lúc code.
-
-## Khởi chạy Backend
-
-Cần .NET SDK 10 và Docker Desktop. Chạy từ thư mục gốc repo:
-
-```powershell
-Copy-Item .env.example .env   # rồi sửa mật khẩu trong .env
-docker compose --env-file .env -f deploy/docker-compose.dev.yml up -d
-cd backend
-dotnet tool restore
-dotnet user-secrets --project src/Api set "ConnectionStrings:Default" "<giống ConnectionStrings__Default trong .env>"
-dotnet user-secrets --project src/Api set "Jwt:Secret" "<chuỗi ngẫu nhiên tối thiểu 32 ký tự>"
-dotnet run --project src/Api
-```
-
-API chạy ở `http://localhost:5000` (Swagger: `/swagger`, health: `/health`). Ở môi trường Development, API tự áp migration và nạp dữ liệu mẫu (6 tài khoản, 3 khóa học, 7 bài tập) khi database còn trống. Postgres dev mở ở cổng **5433**.
-
-## Khởi chạy nhanh phần Frontend
+Cần Node.js 22 và npm. Chế độ Mock dùng dữ liệu mẫu trong trình duyệt để trải nghiệm ba vai trò Learner, Author và Admin.
 
 ```powershell
 cd frontend
 npm ci
+$env:VITE_USE_MOCK = 'true'
+$env:VITE_ENABLE_P2 = 'true'
 npm run dev
 ```
 
-Truy cập `http://localhost:5173`. Mặc định ứng dụng bật sẵn **Mock API** có đầy đủ dữ liệu mẫu và bộ chấm mô phỏng để chạy thử độc lập; khi ghép với Backend ASP.NET Core chỉ cần chuyển sang **Live API** trên thanh điều hướng hoặc đặt `VITE_USE_MOCK=false` trong `frontend/.env`.
+Vào **Đăng nhập** và chọn một tài khoản demo. Nút **Khôi phục dữ liệu mẫu** đưa dữ liệu Mock về trạng thái ban đầu. Trên điện thoại, nút này nằm trong menu điều hướng. [Mở CodeForge](http://localhost:5173)
 
-## Kiểm thử tự động
+## Chạy Live trên máy local
+
+Cần thêm .NET SDK 10 và Docker Desktop đang chạy với Linux containers. Chạy từ thư mục gốc của repo.
+
+**Cửa sổ 1 — PostgreSQL và backend**
+
+```powershell
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
+```
+
+Đặt mật khẩu PostgreSQL cục bộ trong file `.env` và dùng cùng mật khẩu trong `ConnectionStrings__Default`. Thay các giá trị giữ chỗ trong hai lệnh `dotnet user-secrets` bằng cấu hình local của bạn.
+
+```powershell
+docker compose --env-file .env -f deploy/docker-compose.dev.yml up -d
+docker pull gcc:14
+docker pull python:3.12-slim
+docker pull eclipse-temurin:21-jdk
+dotnet user-secrets --project backend/src/Api set "ConnectionStrings:Default" "<giống ConnectionStrings__Default trong .env>"
+dotnet user-secrets --project backend/src/Api set "Jwt:Secret" "<chuỗi ngẫu nhiên tối thiểu 32 ký tự>"
+dotnet run --project backend/src/Api
+```
+
+PostgreSQL dev mở ở `127.0.0.1:5433`. API chạy ở `http://localhost:5000`. Trong môi trường Development, API tự áp migration và nạp dữ liệu mẫu khi database còn trống. [Swagger](http://localhost:5000/swagger) · [Kiểm tra trạng thái API](http://localhost:5000/health)
+
+**Cửa sổ 2 — Frontend kết nối backend**
 
 ```powershell
 cd frontend
-npm test          # Kiểm thử unit và tích hợp giao diện (Vitest)
-npm run test:e2e  # Kiểm thử các kịch bản demo trên Chrome (Playwright)
-npm run build     # Kiểm tra TypeScript & đóng gói Production
+npm ci
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-Xem [hướng dẫn ghép Live API](frontend/README.md#ghép-với-backend-net-của-đức) để cấu hình proxy và đối chiếu Swagger.
+Kiểm tra các giá trị sau trong `frontend/.env`.
+
+```dotenv
+VITE_USE_MOCK=false
+VITE_ENABLE_P2=false
+VITE_API_BASE_URL=
+VITE_PROXY_TARGET=http://localhost:5000
+```
+
+```powershell
+npm run dev
+```
+
+Nếu thanh điều hướng trên desktop đang hiện **Mock API**, bấm nút đó để chuyển sang **Live API** rồi đăng nhập lại. Vite chuyển các yêu cầu `/api` sang backend. [Mở CodeForge](http://localhost:5173)
+
+### Thử một luồng học
+
+1. Đăng nhập với vai trò **Learner**, mở khóa C++ cơ bản và đọc bài đầu tiên.
+2. Mở bài tập đính kèm, chạy thử rồi nộp lời giải. Với bài **SUM2**, input `3 5` cho kết quả `8`.
+3. Theo dõi bài nộp từ `Pending` qua `Judging` đến `Done`. Kết quả `AC` được tính vào tiến độ và mở bài kế tiếp trong khóa có mở khóa tuần tự. Xem lại mã nguồn của mình ở **Lịch sử nộp bài**.
+
+Backend gọi Docker CLI theo context hiện hành, chuẩn bị chương trình một lần và chạy mỗi test trong một container riêng. Để thử luồng quản lý, dùng Admin cấp quyền Author, sau đó dùng Author tạo khóa học, thêm chương và bài học rồi xuất bản để Learner xem được.
+
+## Tình trạng tính năng
+
+- **Live** hỗ trợ tài khoản và phân quyền, khóa học và bài học, kho bài tập, Monaco Editor, chạy thử và nộp bài, tiến độ và mở khóa tuần tự, lịch sử nộp bài, bảng xếp hạng, quản lý khóa học/chương/bài học và cấp quyền Author.
+- **Mock** có thêm các luồng quản lý bài tập và nhập test thủ công hoặc qua ZIP, kiểm tra lời giải mẫu, ghi danh và theo dõi học viên, thống kê hồ sơ và quản lý, thảo luận, lời giải và gợi ý AI mô phỏng. Các luồng này đang chờ API Live tương ứng.
+
+## Kiểm thử
+
+Chạy backend từ thư mục gốc của repo.
+
+```powershell
+dotnet build backend/App.sln
+dotnet test backend/App.sln
+```
+
+Chạy frontend từ thư mục gốc trong cửa sổ riêng. Playwright dùng Google Chrome và khởi động Vite ở cổng 5173. Hãy dừng Vite Live trên cổng này trước khi chạy bộ Playwright Mock.
+
+```powershell
+cd frontend
+$env:VITE_USE_MOCK = 'true'
+$env:VITE_ENABLE_P2 = 'true'
+npm test
+npm run test:e2e
+npm run build
+```
+
+Lần rà soát gần nhất đã kiểm tra 14 màn hình trên Chrome ở desktop và mobile. Đợt kiểm thử trình duyệt mở rộng đạt 23 ca Mock, 19 ca Live và 5 ca hồi quy giao diện. Vitest đạt 39 ca.
+
+## Cấu trúc thư mục
+
+| Thư mục | Nội dung |
+| --- | --- |
+| [frontend/](frontend/) | React, Vite, TypeScript, Tailwind CSS, Monaco Editor và TanStack Query |
+| [backend/](backend/) | ASP.NET Core 10, EF Core và PostgreSQL. `App.sln` gồm Api, Application, Domain và Infrastructure |
+| [deploy/](deploy/) | Docker Compose cho PostgreSQL cục bộ |
+
+[Hướng dẫn frontend](frontend/README.md) · [Quy ước dự án](docs/CONVENTIONS.md) · [Kế hoạch đồ án](ke-hoach-7-ngay-web-day-code.md)

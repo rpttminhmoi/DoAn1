@@ -14,7 +14,6 @@ import {
   CheckCircle2,
   ChevronLeft,
   Clock,
-  Copy,
   Cpu,
   FileText,
   History,
@@ -40,13 +39,14 @@ import { RunOutputDiff } from '@/components/RunOutputDiff';
 import {
   Button,
   Card,
+  ClipboardButton,
   DifficultyBadge,
   RoleBadge,
   Select,
   Textarea,
   VerdictBadge,
 } from '@/components/ui/primitives';
-import { formatDateTime } from '@/lib/utils';
+import { cn, formatDateTime } from '@/lib/utils';
 import type { ProgrammingLanguage } from '@/types/api';
 
 const LANG_OPTIONS: Array<{ value: ProgrammingLanguage; label: string; monaco: string }> = [
@@ -322,7 +322,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
       {/* Course Learning Context Bar (Seamless Lesson <-> Problem <-> Next Lesson Navigation) */}
       {ctx && (
         <Card className="px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 bg-indigo-50/60 dark:bg-slate-900 border-indigo-200/80 dark:border-slate-800">
-          <div className="flex flex-wrap items-center gap-2 text-xs">
+          <div className="min-w-0 flex flex-wrap items-center gap-2 break-words text-xs">
             <Link
               to={`/courses/${ctx.courseSlug}`}
               className="inline-flex items-center gap-1 font-semibold text-indigo-700 dark:text-indigo-300 hover:underline"
@@ -340,7 +340,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
             </Link>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="min-w-0 max-w-full flex flex-wrap items-center gap-2">
             {ctx.prevLessonId && (
               <Link to={`/lessons/${ctx.prevLessonId}`}>
                 <Button variant="ghost" size="sm" title={`Bài trước: ${ctx.prevLessonTitle}`}>
@@ -359,9 +359,9 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
             {ctx.nextLessonId ? (
               isProblemOrLessonDone ? (
                 <Link to={`/lessons/${ctx.nextLessonId}`}>
-                  <Button variant="success" size="sm">
+                  <Button variant="success" size="sm" className="h-auto min-h-8 py-1 text-left">
                     Tiếp tục: {ctx.nextLessonTitle}
-                    <ArrowRight className="w-3.5 h-3.5" />
+                    <ArrowRight className="w-3.5 h-3.5 shrink-0" />
                   </Button>
                 </Link>
               ) : (
@@ -383,12 +383,12 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
         </Card>
       )}
 
-      <div className="grid lg:grid-cols-12 gap-4 items-start">
+      <div className="grid grid-cols-1 items-start gap-4 lg:grid-cols-12">
         {/* LEFT PANE: Problem Statement, Editorial (F15) & Discussion (F14) */}
         {!editorExpanded && (
-          <Card className="lg:col-span-5 p-5 sm:p-6 lg:max-h-[calc(100vh-8.5rem)] lg:overflow-y-auto space-y-5">
+          <Card className="min-w-0 space-y-5 p-5 sm:p-6 lg:col-span-5 lg:max-h-[calc(100vh-8.5rem)] lg:overflow-y-auto">
             <div className="space-y-3 pb-4 border-b border-slate-200 dark:border-slate-800">
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <Link
                     to="/problems"
@@ -506,11 +506,11 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
                         key={tc.id}
                         className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/60 p-3.5 space-y-2.5"
                       >
-                        <div className="flex items-center justify-between">
+                        <div className="flex flex-wrap items-center justify-between gap-2">
                           <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
                             Ví dụ #{index + 1}
                           </span>
-                          <div className="flex items-center gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
                               onClick={() => {
@@ -521,13 +521,11 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
                             >
                               Đưa vào Run Input
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => navigator.clipboard.writeText(tc.input)}
-                              className="inline-flex items-center gap-1 text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white"
-                            >
-                              <Copy className="w-3 h-3" /> Copy
-                            </button>
+                            <ClipboardButton
+                              text={tc.input}
+                              title="Sao chép dữ liệu mẫu"
+                              className="text-xs text-slate-500 hover:text-slate-900 dark:hover:text-white"
+                            />
                           </div>
                         </div>
                         <div className="grid sm:grid-cols-2 gap-2.5">
@@ -688,7 +686,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
         )}
 
         {/* RIGHT PANE: AI Hint + Monaco Editor + Run / Submit Console */}
-        <div className={editorExpanded ? 'lg:col-span-12 space-y-3' : 'lg:col-span-7 space-y-3'}>
+        <div className={cn('min-w-0 space-y-3', editorExpanded ? 'lg:col-span-12' : 'lg:col-span-7')}>
           {/* AI Hint Panel (F16) */}
           {p2Enabled && aiHintMarkdown && (
             <Card className="p-4 border-indigo-300 dark:border-indigo-800 bg-gradient-to-br from-indigo-50/90 to-white dark:from-indigo-950/40 dark:to-slate-900 relative">
@@ -823,7 +821,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
 
           {/* Console Output / Judging Verdict */}
           <Card className="overflow-hidden">
-            <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2">
+            <div className="px-4 py-2 bg-slate-50 dark:bg-slate-800/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setConsoleTab('run')}
@@ -864,7 +862,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
               )}
 
               {consoleTab === 'run' ? (
-                <div className="grid sm:grid-cols-2 gap-4">
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                   <div>
                     <label className="block text-xs font-semibold text-slate-600 dark:text-slate-300 mb-1.5">
                       Dữ liệu đầu vào (Custom Stdin)
@@ -879,7 +877,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
                   </div>
 
                   <div>
-                    <div className="flex items-center justify-between mb-1.5">
+                    <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
                       <span className="text-xs font-semibold text-slate-600 dark:text-slate-300">
                         Kết quả chạy thử (Stdout / Compiler)
                       </span>
@@ -930,7 +928,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
               ) : (
                 <div className="space-y-4">
                   <div className="flex flex-wrap items-center justify-between gap-3 p-3.5 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
-                    <div className="flex items-center gap-3">
+                    <div className="flex flex-wrap items-center gap-3">
                       <VerdictBadge
                         status={submissionDetail.status}
                         verdict={submissionDetail.verdict}
@@ -943,7 +941,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
                     </div>
 
                     {submissionDetail.status === 'Done' && (
-                      <div className="flex items-center gap-3 text-xs font-mono text-slate-500">
+                      <div className="flex flex-wrap items-center gap-3 text-xs font-mono text-slate-500">
                         {p2Enabled && submissionDetail.verdict === 'AC' && (
                           <button
                             type="button"
@@ -976,7 +974,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
                         </p>
                       </div>
 
-                      <div className="flex items-center gap-2 shrink-0">
+                      <div className="flex flex-wrap items-center gap-2 shrink-0">
                         <Link to={`/lessons/${ctx.lessonId}`}>
                           <Button variant="outline" size="sm">
                             <ArrowLeft className="w-3.5 h-3.5" />
@@ -1012,7 +1010,7 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
                   )}
 
                   {submissionDetail.testResults.length > 0 && (
-                    <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-2.5">
+                    <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 xl:grid-cols-3">
                       {submissionDetail.testResults.map((tr) => (
                         <div
                           key={tr.id}

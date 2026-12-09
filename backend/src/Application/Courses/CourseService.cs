@@ -13,7 +13,7 @@ namespace CodeForge.Application.Courses;
 public class CourseService(IAppDbContext db, ICurrentUser currentUser)
 {
     /// <summary>Projection without per-user progress; progress is added afterwards.</summary>
-    private static readonly Expression<Func<Course, CourseListItem>> ToListItem = c => new CourseListItem
+    internal static readonly Expression<Func<Course, CourseListItem>> ToListItem = c => new CourseListItem
     {
         Id = c.Id,
         OwnerId = c.OwnerId,
@@ -75,9 +75,14 @@ public class CourseService(IAppDbContext db, ICurrentUser currentUser)
         if (summary is null || (summary.Status != CourseStatus.Published && !currentUser.CanEdit(summary.OwnerId)))
             throw new NotFoundException(ErrorMessages.CourseNotFound);
 
+        return await GetDetailAsync(summary, ct);
+    }
+
+    internal async Task<CourseDetailResponse> GetDetailAsync(CourseListItem summary, CancellationToken ct)
+    {
         var chapters = await db.Chapters.AsNoTracking()
             .Where(ch => ch.CourseId == summary.Id)
-            .OrderBy(ch => ch.OrderIndex)
+            .OrderBy(ch => ch.OrderIndex).ThenBy(ch => ch.Id)
             .Select(ch => new { ch.Id, ch.Title, ch.OrderIndex })
             .ToListAsync(ct);
 

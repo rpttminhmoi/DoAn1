@@ -2,7 +2,7 @@
  * Bộ máy mô phỏng Backend & Online Judge (Stateful Mock Engine) lưu trạng thái trong `localStorage`:
  * - Kiểm tra phân quyền RBAC 3 vai trò (Learner / Author / Admin) và quyền sở hữu theo `OwnerId`.
  * - Mô phỏng hàng đợi chấm bài bất đồng bộ `Pending -> Judging -> Done` (~2.1 giây) để kiểm thử cơ chế polling 1s.
- * - Tự động đồng bộ tiến độ bài học (`LessonProgress`) khi bài tập gắn kèm đạt kết quả `AC`.
+ * - Tính tiến độ bài học có bài tập dựa trên bài nộp đạt `AC`.
  * - Giải nén và đọc file `.zip` chứa các cặp `1.in` / `1.out` trực tiếp trên trình duyệt bằng `JSZip`.
  */
 import JSZip from 'jszip';
@@ -126,7 +126,7 @@ function canEditResource(user: StoredUser, ownerId: string): boolean {
   return user.role === 'Admin' || user.id === ownerId;
 }
 
-function syncSubmissionState(db: MockDbState): boolean {
+function syncSubmissionState(db: MockDbState): void {
   const now = Date.now();
   let mutated = false;
   for (const sub of db.submissions) {
@@ -139,42 +139,57 @@ function syncSubmissionState(db: MockDbState): boolean {
       sub.maxTimeMs = sub.pendingResults.reduce((m, r) => Math.max(m, r.timeMs), 0);
       sub.maxMemoryKb = sub.pendingResults.reduce((m, r) => Math.max(m, r.memoryKb), 0);
       mutated = true;
-
-      if (sub.verdict === 'AC') {
-        const linkedLessons = db.lessons.filter((l) => l.problemId === sub.problemId);
-        for (const lesson of linkedLessons) {
-          const exists = db.lessonProgress.some(
-            (lp) => lp.userId === sub.userId && lp.lessonId === lesson.id
-          );
-          if (!exists) {
-            db.lessonProgress.push({
-              userId: sub.userId,
-              lessonId: lesson.id,
-              completedAt: new Date().toISOString(),
-            });
-          }
-        }
-      }
     } else if (now >= sub.judgingStartMs && sub.status === 'Pending') {
       sub.status = 'Judging';
       mutated = true;
     }
   }
   if (mutated) saveDb(db);
-  return mutated;
 }
 
 function isLessonCompletedForUser(db: MockDbState, userId: string | null, lessonId: string, problemId?: string | null): boolean {
   if (!userId) return false;
-  if (db.lessonProgress.some((lp) => lp.userId === userId && lp.lessonId === lessonId)) {
-    return true;
-  }
   if (problemId) {
     return db.submissions.some(
       (s) => s.userId === userId && s.problemId === problemId && s.status === 'Done' && s.verdict === 'AC'
     );
   }
-  return false;
+  return db.lessonProgress.some((lp) => lp.userId === userId && lp.lessonId === lessonId);
+}
+
+function requireAccessibleLesson(db: MockDbState, lessonId: string, user: StoredUser) {
+  const lesson = db.lessons.find((item) => item.id === lessonId);
+  const chapter = db.chapters.find((item) => item.id === lesson?.chapterId);
+  const course = db.courses.find((item) => item.id === chapter?.courseId);
+  if (!lesson || !chapter || !course) {
+    throw new ApiError(404, 'Không tìm thấy bài học', 'Bài học không tồn tại.');
+  }
+
+  const canEdit = canEditResource(user, course.ownerId);
+  if (course.status !== 'Published' && !canEdit) {
+    throw new ApiError(403, 'Không đủ quyền', 'Khóa học chứa bài học này chưa được xuất bản.');
+  }
+
+  const flatLessons = db.chapters
+    .filter((item) => item.courseId === course.id)
+    .sort((a, b) => a.orderIndex - b.orderIndex)
+    .flatMap((item) =>
+      db.lessons.filter((entry) => entry.chapterId === item.id).sort((a, b) => a.orderIndex - b.orderIndex)
+    );
+  const idx = flatLessons.findIndex((item) => item.id === lesson.id);
+  if (course.sequentialLock && !canEdit) {
+    const blockedBy = flatLessons.slice(0, idx).find(
+      (item) => !isLessonCompletedForUser(db, user.id, item.id, item.problemId)
+    );
+    if (blockedBy) {
+      throw new ApiError(
+        403,
+        'Bài học đang khóa tuần tự',
+        `Bạn cần hoàn thành "${blockedBy.title}" trước khi mở bài học này.`
+      );
+    }
+  }
+  return { lesson, chapter, course, flatLessons, idx };
 }
 
 function buildCourseSummary(db: MockDbState, course: MockDbState['courses'][number], userId: string | null): CourseSummary {
@@ -430,7 +445,7 @@ export const mockApi = {
             const prob = l.problemId ? db.problems.find((p) => p.id === l.problemId) : null;
             const isCompleted = isLessonCompletedForUser(db, user?.id ?? null, l.id, l.problemId);
             const isLocked = Boolean(course.sequentialLock && !bypassSequential && !previousCompleted);
-            previousCompleted = isCompleted;
+            previousCompleted &&= isCompleted;
             return {
               id: l.id,
               chapterId: l.chapterId,
@@ -461,34 +476,7 @@ export const mockApi = {
     const db = loadDb();
     syncSubmissionState(db);
     const user = requireUser(db, token);
-    const lesson = db.lessons.find((l) => l.id === lessonId);
-    if (!lesson) {
-      throw new ApiError(404, 'Không tìm thấy bài học', 'Bài học không tồn tại.');
-    }
-    const chapter = db.chapters.find((c) => c.id === lesson.chapterId)!;
-    const course = db.courses.find((c) => c.id === chapter.courseId)!;
-    if (course.status !== 'Published' && !canEditResource(user, course.ownerId)) {
-      throw new ApiError(403, 'Không đủ quyền', 'Khóa học chứa bài học này chưa được xuất bản.');
-    }
-
-    const orderedCourseChapters = db.chapters
-      .filter((c) => c.courseId === course.id)
-      .sort((a, b) => a.orderIndex - b.orderIndex);
-    const flatLessons = orderedCourseChapters.flatMap((ch) =>
-      db.lessons.filter((l) => l.chapterId === ch.id).sort((a, b) => a.orderIndex - b.orderIndex)
-    );
-    const idx = flatLessons.findIndex((l) => l.id === lesson.id);
-    if (course.sequentialLock && !canEditResource(user, course.ownerId) && idx > 0) {
-      const prev = flatLessons[idx - 1];
-      const prevDone = isLessonCompletedForUser(db, user.id, prev.id, prev.problemId);
-      if (!prevDone) {
-        throw new ApiError(
-          403,
-          'Bài học đang khóa tuần tự',
-          `Bạn cần hoàn thành "${prev.title}" trước khi mở bài học này.`
-        );
-      }
-    }
+    const { lesson, chapter, course, flatLessons, idx } = requireAccessibleLesson(db, lessonId, user);
     const prob = lesson.problemId ? db.problems.find((p) => p.id === lesson.problemId) : null;
 
     const prevLesson = idx > 0 ? flatLessons[idx - 1] : null;
@@ -521,13 +509,14 @@ export const mockApi = {
   async completeLesson(lessonId: string, token?: string | null): Promise<{ completed: boolean }> {
     await delay(150);
     const db = loadDb();
+    syncSubmissionState(db);
     const user = requireUser(db, token);
-    const lesson = db.lessons.find((l) => l.id === lessonId);
-    if (!lesson) {
-      throw new ApiError(404, 'Không tìm thấy bài học');
+    const { lesson } = requireAccessibleLesson(db, lessonId, user);
+    const completed = isLessonCompletedForUser(db, user.id, lesson.id, lesson.problemId);
+    if (lesson.problemId) {
+      return { completed };
     }
-    const exists = db.lessonProgress.some((lp) => lp.userId === user.id && lp.lessonId === lessonId);
-    if (!exists) {
+    if (!completed) {
       db.lessonProgress.push({
         userId: user.id,
         lessonId,

@@ -99,7 +99,7 @@ export function AdminUsersPage() {
                       {getUserErrorMessage(
                         error,
                         'Không tải được danh sách tài khoản.',
-                        'Tính năng quản lý cấp quyền Author đang chờ Backend hoàn thiện.'
+                        'Không tìm thấy trang quản lý người dùng.'
                       )}
                     </p>
                     <Button variant="outline" size="sm" disabled={isFetching} onClick={() => void refetch()}>

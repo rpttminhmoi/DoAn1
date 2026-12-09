@@ -210,9 +210,9 @@ export function LessonPage() {
         </div>
       </Card>
 
-      <div className="grid lg:grid-cols-12 gap-6 items-start">
+      <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-12">
         {/* Sidebar Curriculum */}
-        <aside className="lg:col-span-4 xl:col-span-3 space-y-4">
+        <aside className="min-w-0 space-y-4 lg:col-span-4 xl:col-span-3">
           <Card className="p-4 space-y-3 lg:sticky lg:top-20 lg:max-h-[calc(100vh-6rem)] lg:overflow-y-auto">
             <div className="flex items-center justify-between">
               <span className="text-xs font-bold uppercase tracking-wider text-slate-500">
@@ -287,7 +287,7 @@ export function LessonPage() {
         </aside>
 
         {/* Main Lesson Content */}
-        <div className="lg:col-span-8 xl:col-span-9 space-y-6">
+        <div className="min-w-0 space-y-6 lg:col-span-8 xl:col-span-9">
           <Card className="p-6 sm:p-8 space-y-6">
             <div className="flex flex-wrap items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
               <div>

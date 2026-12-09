@@ -46,8 +46,8 @@ public class LessonService(IAppDbContext db, ICurrentUser currentUser)
         var completed = await CourseOutline.GetCompletedLessonIdsAsync(db, userId, outline, ct);
         var neighbours = CourseOutline.FindNeighbours(outline, lesson.Id);
 
-        if (lesson.SequentialLock && !canEdit && neighbours.Previous is { } previous && !completed.Contains(previous.Id))
-            throw new ForbiddenException(string.Format(ErrorMessages.LessonLockedFormat, previous.Title));
+        if (lesson.SequentialLock && !canEdit)
+            EnsureUnlocked(outline, neighbours.Position, completed);
 
         return new LessonDetailResponse
         {
@@ -83,11 +83,28 @@ public class LessonService(IAppDbContext db, ICurrentUser currentUser)
         var userId = RequireUserId();
         var lesson = await db.Lessons.AsNoTracking()
             .Where(l => l.Id == id)
-            .Select(l => new { l.Id, l.ProblemId, l.Chapter.Course.Status, l.Chapter.Course.OwnerId })
+            .Select(l => new
+            {
+                l.Id, l.ProblemId, l.Chapter.CourseId, l.Chapter.Course.Status, l.Chapter.Course.OwnerId,
+                l.Chapter.Course.SequentialLock,
+            })
             .FirstOrDefaultAsync(ct);
 
-        if (lesson is null || (lesson.Status != CourseStatus.Published && !currentUser.CanEdit(lesson.OwnerId)))
+        var canEdit = lesson is not null && currentUser.CanEdit(lesson.OwnerId);
+        if (lesson is null || (lesson.Status != CourseStatus.Published && !canEdit))
             throw new NotFoundException(ErrorMessages.LessonNotFound);
+
+        if (lesson.SequentialLock && !canEdit)
+        {
+            var outline = await CourseOutline.GetLessonsAsync(db, lesson.CourseId, ct);
+            var completed = await CourseOutline.GetCompletedLessonIdsAsync(db, userId, outline, ct);
+            var position = CourseOutline.FindNeighbours(outline, lesson.Id).Position;
+            EnsureUnlocked(outline, position, completed);
+            if (completed.Contains(lesson.Id))
+                return new CompleteLessonResponse(true);
+            if (lesson.ProblemId.HasValue)
+                return new CompleteLessonResponse(false);
+        }
 
         if (lesson.ProblemId is { } problemId)
         {
@@ -110,6 +127,13 @@ public class LessonService(IAppDbContext db, ICurrentUser currentUser)
         }
 
         return new CompleteLessonResponse(true);
+    }
+
+    private static void EnsureUnlocked(IReadOnlyList<OutlineLesson> outline, int position, IReadOnlySet<Guid> completed)
+    {
+        var blockedBy = outline.Take(position - 1).FirstOrDefault(lesson => !completed.Contains(lesson.Id));
+        if (blockedBy is not null)
+            throw new ForbiddenException(string.Format(ErrorMessages.LessonLockedFormat, blockedBy.Title));
     }
 
     private Guid RequireUserId() =>

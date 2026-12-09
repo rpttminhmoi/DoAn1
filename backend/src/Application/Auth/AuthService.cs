@@ -66,5 +66,33 @@ public class AuthService(
         return user ?? throw new UnauthorizedException(ErrorMessages.UserNotFound);
     }
 
+    public async Task<IReadOnlyList<UserResponse>> GetUsersAsync(CancellationToken ct)
+    {
+        EnsureAdmin();
+        return await db.Users.AsNoTracking().OrderBy(u => u.DisplayName).ThenBy(u => u.Id)
+            .Select(u => new UserResponse(u.Id, u.Email, u.DisplayName, u.Role, u.CreatedAt)).ToListAsync(ct);
+    }
+
+    public async Task<UserResponse> UpdateRoleAsync(Guid id, UpdateUserRoleRequest request, CancellationToken ct)
+    {
+        EnsureAdmin();
+        if (request.Role is not (UserRole.Learner or UserRole.Author))
+            throw new BadRequestException("Chỉ có thể cấp hoặc thu quyền Tác giả.");
+
+        var user = await db.Users.FindAsync([id], ct) ?? throw new NotFoundException(ErrorMessages.UserNotFound);
+        if (user.Role == UserRole.Admin)
+            throw new ForbiddenException("Không thể thay đổi vai trò của Quản trị viên.");
+
+        user.Role = request.Role.Value;
+        await db.SaveChangesAsync(ct);
+        return UserResponse.From(user);
+    }
+
+    private void EnsureAdmin()
+    {
+        if (!currentUser.IsAdmin)
+            throw new ForbiddenException(ErrorMessages.NoPermission);
+    }
+
     private static string NormalizeEmail(string email) => email.Trim().ToLowerInvariant();
 }

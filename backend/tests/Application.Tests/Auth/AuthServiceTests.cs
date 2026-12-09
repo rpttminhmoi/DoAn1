@@ -13,12 +13,30 @@ namespace CodeForge.Application.Tests.Auth;
 
 public class AuthServiceTests
 {
-    private static AuthService CreateService(AppDbContext db) =>
+    private static AuthService CreateService(AppDbContext db, FakeCurrentUser? currentUser = null) =>
         new(
             db,
             new PasswordHasher<User>(),
             new JwtTokenGenerator(Options.Create(new JwtOptions { Secret = new string('k', 32) }), TimeProvider.System),
-            FakeCurrentUser.Guest);
+            currentUser ?? FakeCurrentUser.Guest);
+
+    [Fact]
+    public async Task UpdateRole_OnlyAdminCanGrantOrRevokeAuthor()
+    {
+        await using var db = await TestDb.CreateSeededAsync();
+        var ct = CancellationToken.None;
+        var admin = CreateService(db, FakeCurrentUser.Admin);
+
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            CreateService(db, FakeCurrentUser.Author).UpdateRoleAsync(SeedIds.Learner, new(UserRole.Author), ct));
+        await Assert.ThrowsAsync<ForbiddenException>(() =>
+            admin.UpdateRoleAsync(SeedIds.Admin, new(UserRole.Learner), ct));
+        await Assert.ThrowsAsync<BadRequestException>(() =>
+            admin.UpdateRoleAsync(SeedIds.Learner, new(UserRole.Admin), ct));
+
+        Assert.Equal(UserRole.Author, (await admin.UpdateRoleAsync(SeedIds.Learner, new(UserRole.Author), ct)).Role);
+        Assert.Equal(UserRole.Learner, (await admin.UpdateRoleAsync(SeedIds.Learner, new(UserRole.Learner), ct)).Role);
+    }
 
     [Fact]
     public async Task Register_ThrowsConflict_WhenEmailExistsIgnoringCase()

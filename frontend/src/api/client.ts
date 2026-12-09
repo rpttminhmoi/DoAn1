@@ -292,7 +292,8 @@ export const apiClient = {
     if (isMockMode()) return mockApi.getSubmissions(params, getStoredToken());
     const qs = new URLSearchParams();
     if (params.problem) qs.set('problem', params.problem);
-    if (params.userId) qs.set('user', params.userId);
+    if (params.onlyMine) qs.set('onlyMine', 'true');
+    else if (params.userId) qs.set('user', params.userId);
     if (params.page) qs.set('page', String(params.page));
     if (params.pageSize) qs.set('pageSize', String(params.pageSize));
     return requestJson<PagedResult<SubmissionSummary>>(`/api/submissions?${qs.toString()}`);
@@ -369,15 +370,10 @@ export const apiClient = {
 
   upsertLesson(lessonId: string | null, input: UpsertLessonInput): Promise<void> {
     if (isMockMode()) return mockApi.upsertLesson(lessonId, input, getStoredToken());
-    if (lessonId) {
-      return requestJson<void>(`/api/manage/lessons/${encodeURIComponent(lessonId)}`, {
-        method: 'PUT',
-        body: JSON.stringify(input),
-      });
-    }
-    return requestJson<void>('/api/manage/lessons', {
-      method: 'POST',
-      body: JSON.stringify(input),
+    const path = lessonId ? `/api/manage/lessons/${encodeURIComponent(lessonId)}` : '/api/manage/lessons';
+    return requestJson<void>(path, {
+      method: lessonId ? 'PUT' : 'POST',
+      body: JSON.stringify({ ...input, problemId: input.problemId?.trim() || null }),
     });
   },
 
