@@ -20,6 +20,10 @@ public class ManageCoursesController(CourseManageService courses) : ControllerBa
     public Task<CourseDetailResponse> Get(Guid id, CancellationToken ct) =>
         courses.GetAsync(id, ct);
 
+    [HttpGet("courses/{id:guid}/learners")]
+    public Task<IReadOnlyList<CourseLearnerResponse>> Learners(Guid id, CancellationToken ct) =>
+        courses.GetLearnersAsync(id, ct);
+
     [HttpPost("courses")]
     public async Task<ActionResult<CourseListItem>> Create(UpsertCourseRequest request, CancellationToken ct)
     {

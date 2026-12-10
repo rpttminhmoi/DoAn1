@@ -13,7 +13,7 @@ public class CourseManageService(IAppDbContext db, ICurrentUser user, CourseServ
 {
     public async Task<IReadOnlyList<CourseListItem>> ListAsync(CancellationToken ct)
     {
-        var userId = RequireEditor();
+        var userId = user.RequireEditor();
         var isAdmin = user.IsAdmin;
         return await db.Courses.AsNoTracking().Where(c => isAdmin || c.OwnerId == userId)
             .OrderBy(c => c.OrderIndex).ThenBy(c => c.Id)
@@ -22,15 +22,60 @@ public class CourseManageService(IAppDbContext db, ICurrentUser user, CourseServ
 
     public async Task<CourseDetailResponse> GetAsync(Guid id, CancellationToken ct)
     {
-        RequireEditor();
+        user.RequireEditor();
         var summary = await GetSummaryAsync(id, ct);
-        EnsureOwner(summary.OwnerId);
+        user.EnsureCanEdit(summary.OwnerId);
         return await courses.GetDetailAsync(summary, ct);
+    }
+
+    /// <summary>
+    /// Enrolled learners with progress (same rules as the learner's own view) and latest submission.
+    /// A fixed number of queries, whatever the number of learners.
+    /// </summary>
+    public async Task<IReadOnlyList<CourseLearnerResponse>> GetLearnersAsync(Guid id, CancellationToken ct)
+    {
+        user.RequireEditor();
+        var ownerId = await db.Courses.AsNoTracking().Where(c => c.Id == id).Select(c => (Guid?)c.OwnerId)
+            .SingleOrDefaultAsync(ct) ?? throw new NotFoundException(ErrorMessages.CourseNotFound);
+        user.EnsureCanEdit(ownerId);
+
+        var lessons = await CourseOutline.GetLessonsAsync(db, id, ct);
+        var problemIds = lessons.Where(l => l.ProblemId.HasValue).Select(l => l.ProblemId!.Value).Distinct().ToList();
+
+        var learners = await db.Enrollments.AsNoTracking()
+            .Where(e => e.CourseId == id)
+            .OrderBy(e => e.CreatedAt).ThenBy(e => e.UserId)
+            .Select(e => new
+            {
+                e.UserId,
+                e.User.DisplayName,
+                e.User.Email,
+                EnrolledAt = e.CreatedAt,
+                LastSubmission = db.Submissions
+                    .Where(s => s.UserId == e.UserId && problemIds.Contains(s.ProblemId))
+                    .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
+                    .Select(s => new { s.Problem.Code, s.Verdict, s.CreatedAt })
+                    .FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+
+        var completed = await CourseOutline.GetCompletedLessonIdsByUserAsync(
+            db, learners.Select(l => l.UserId).ToList(), lessons.Select(l => (l.Id, l.ProblemId)).ToList(), ct);
+
+        return learners.Select(l =>
+            {
+                var done = completed.GetValueOrDefault(l.UserId)?.Count ?? 0;
+                return new CourseLearnerResponse(
+                    l.UserId, l.DisplayName, l.Email, l.EnrolledAt, done, lessons.Count,
+                    CourseOutline.ProgressPercent(done, lessons.Count),
+                    l.LastSubmission is { } last ? new LearnerLastSubmission(last.Code, last.Verdict, last.CreatedAt) : null);
+            })
+            .ToList();
     }
 
     public async Task<CourseListItem> SaveCourseAsync(Guid? id, UpsertCourseRequest request, CancellationToken ct)
     {
-        var editorId = RequireEditor();
+        var editorId = user.RequireEditor();
         var course = id is { } courseId ? await FindCourseAsync(courseId, ct) : new Course { OwnerId = editorId };
         var slug = request.Slug.Trim().ToLowerInvariant();
         if (await SlugExistsAsync(slug, course.Id, ct))
@@ -63,7 +108,7 @@ public class CourseManageService(IAppDbContext db, ICurrentUser user, CourseServ
 
     public async Task<CourseListItem> TogglePublishAsync(Guid id, CancellationToken ct)
     {
-        RequireEditor();
+        user.RequireEditor();
         var course = await FindCourseAsync(id, ct);
         if (course.Status == CourseStatus.Draft &&
             await db.Lessons.AnyAsync(l => l.Chapter.CourseId == id && l.Problem != null && !l.Problem.IsPublic, ct))
@@ -76,14 +121,14 @@ public class CourseManageService(IAppDbContext db, ICurrentUser user, CourseServ
 
     public async Task DeleteCourseAsync(Guid id, CancellationToken ct)
     {
-        RequireEditor();
+        user.RequireEditor();
         db.Courses.Remove(await FindCourseAsync(id, ct));
         await db.SaveChangesAsync(ct);
     }
 
     public async Task<Guid> SaveChapterAsync(Guid? id, UpsertChapterRequest request, CancellationToken ct)
     {
-        RequireEditor();
+        user.RequireEditor();
         Chapter chapter;
         if (id is { } chapterId)
         {
@@ -105,14 +150,14 @@ public class CourseManageService(IAppDbContext db, ICurrentUser user, CourseServ
 
     public async Task DeleteChapterAsync(Guid id, CancellationToken ct)
     {
-        RequireEditor();
+        user.RequireEditor();
         db.Chapters.Remove(await FindChapterAsync(id, ct));
         await db.SaveChangesAsync(ct);
     }
 
     public async Task<Guid> SaveLessonAsync(Guid? id, UpsertLessonRequest request, CancellationToken ct)
     {
-        RequireEditor();
+        user.RequireEditor();
         var lesson = id is { } lessonId ? await FindLessonAsync(lessonId, ct) : new Lesson();
         var chapter = await FindChapterAsync(request.ChapterId, ct);
 
@@ -140,29 +185,15 @@ public class CourseManageService(IAppDbContext db, ICurrentUser user, CourseServ
 
     public async Task DeleteLessonAsync(Guid id, CancellationToken ct)
     {
-        RequireEditor();
+        user.RequireEditor();
         db.Lessons.Remove(await FindLessonAsync(id, ct));
         await db.SaveChangesAsync(ct);
-    }
-
-    private Guid RequireEditor()
-    {
-        var id = user.Id ?? throw new UnauthorizedException(ErrorMessages.NotLoggedIn);
-        if (user.Role is not (UserRole.Author or UserRole.Admin))
-            throw new ForbiddenException(ErrorMessages.NoPermission);
-        return id;
-    }
-
-    private void EnsureOwner(Guid ownerId)
-    {
-        if (!user.CanEdit(ownerId))
-            throw new ForbiddenException(ErrorMessages.NoPermission);
     }
 
     private async Task<Course> FindCourseAsync(Guid id, CancellationToken ct)
     {
         var course = await db.Courses.FindAsync([id], ct) ?? throw new NotFoundException(ErrorMessages.CourseNotFound);
-        EnsureOwner(course.OwnerId);
+        user.EnsureCanEdit(course.OwnerId);
         return course;
     }
 
@@ -170,7 +201,7 @@ public class CourseManageService(IAppDbContext db, ICurrentUser user, CourseServ
     {
         var chapter = await db.Chapters.Include(ch => ch.Course).SingleOrDefaultAsync(ch => ch.Id == id, ct)
             ?? throw new NotFoundException("Không tìm thấy chương.");
-        EnsureOwner(chapter.Course.OwnerId);
+        user.EnsureCanEdit(chapter.Course.OwnerId);
         return chapter;
     }
 
@@ -178,7 +209,7 @@ public class CourseManageService(IAppDbContext db, ICurrentUser user, CourseServ
     {
         var lesson = await db.Lessons.Include(l => l.Chapter).ThenInclude(ch => ch.Course)
             .SingleOrDefaultAsync(l => l.Id == id, ct) ?? throw new NotFoundException(ErrorMessages.LessonNotFound);
-        EnsureOwner(lesson.Chapter.Course.OwnerId);
+        user.EnsureCanEdit(lesson.Chapter.Course.OwnerId);
         return lesson;
     }
 

@@ -81,6 +81,10 @@ Cập nhật 08/12/2026 (Ngày 4). Repo: https://github.com/rpttminhmoi/DoAn1 (p
 - `POST /api/lessons/{id}/complete` với bài có gắn bài tập **không ghi tiến độ**, trả `{ completed: false }` cho tới khi có bài nộp AC (theo CONTEXT). Bài không gắn bài tập thì ghi như Mock.
 - Lọc tag ở `GET /api/problems` so khớp chính xác (frontend gửi từ danh sách cố định). `commentCount` luôn 0 vì P2 chưa có backend.
 
+**Hạn chế đã biết** (đã chấp nhận, không làm migration trước demo):
+- **Thay bộ test làm mất chi tiết của bài nộp cũ.** Chỉ xảy ra khi bộ test thật sự thay đổi: upload `.zip`, hoặc lưu bài tập với `testCases` khác bộ hiện có (so theo thứ tự `input`, `expectedOutput`, `isSample`, sau khi đổi CRLF thành LF và bỏ khoảng trắng cuối). Lưu lại đúng bộ test cũ thì giữ nguyên test và Id. Khi thay, toàn bộ test cũ bị xóa; FK `submission_test_results → test_cases` là cascade, nên các bài nộp cũ mất kết quả từng test; verdict, số test đạt, thời gian và bộ nhớ của bài nộp vẫn còn.
+- **`GET /api/manage/problems` trả nội dung mọi test của mọi bài** (`allTestCases`), vì form sửa bài ở frontend cần. Bài có bộ test lớn (tối đa 20 MB) làm danh sách nặng theo. Muốn sửa thì phải tách endpoint lấy test của một bài, tức là đổi hợp đồng API.
+
 **Hợp đồng API (quan trọng nhất):** vì frontend xong trước, backend phải khớp đúng 100% với:
 - `frontend/src/api/client.ts`: đường dẫn, method, header `Authorization: Bearer <token>`.
 - `frontend/src/types/api.ts`: tên trường (camelCase), kiểu dữ liệu, giá trị enum dạng chuỗi (`"Learner"`, `"AC"`, `"Pending"`...).

@@ -9,7 +9,7 @@ using Microsoft.EntityFrameworkCore;
 
 namespace CodeForge.Application.Courses;
 
-/// <summary>Read-only course endpoints for learners and guests.</summary>
+/// <summary>Course endpoints for learners and guests: reading, plus enrolling for logged-in users.</summary>
 public class CourseService(IAppDbContext db, ICurrentUser currentUser)
 {
     /// <summary>Projection without per-user progress; progress is added afterwards.</summary>
@@ -64,8 +64,33 @@ public class CourseService(IAppDbContext db, ICurrentUser currentUser)
             .ToList();
     }
 
+    public async Task<CourseDetailResponse> GetBySlugAsync(string slug, CancellationToken ct) =>
+        await GetDetailAsync(await GetVisibleSummaryAsync(slug, ct), ct);
+
+    /// <summary>Idempotent: enrolling again keeps the single existing row.</summary>
+    public async Task<EnrollmentResponse> EnrollAsync(string slug, CancellationToken ct)
+    {
+        var userId = currentUser.Id ?? throw new UnauthorizedException(ErrorMessages.NotLoggedIn);
+        var course = await GetVisibleSummaryAsync(slug, ct);
+
+        if (!await db.Enrollments.AnyAsync(e => e.UserId == userId && e.CourseId == course.Id, ct))
+        {
+            db.Enrollments.Add(new Enrollment { UserId = userId, CourseId = course.Id });
+            try
+            {
+                await db.SaveChangesAsync(ct);
+            }
+            catch (DbUpdateException)
+            {
+                // A concurrent request inserted the same row first: unique (user_id, course_id).
+            }
+        }
+
+        return new EnrollmentResponse(true);
+    }
+
     /// <summary>Draft courses are visible only to their owner and Admin; everyone else gets 404.</summary>
-    public async Task<CourseDetailResponse> GetBySlugAsync(string slug, CancellationToken ct)
+    private async Task<CourseListItem> GetVisibleSummaryAsync(string slug, CancellationToken ct)
     {
         var summary = await db.Courses.AsNoTracking()
             .Where(c => c.Slug == slug)
@@ -75,7 +100,7 @@ public class CourseService(IAppDbContext db, ICurrentUser currentUser)
         if (summary is null || (summary.Status != CourseStatus.Published && !currentUser.CanEdit(summary.OwnerId)))
             throw new NotFoundException(ErrorMessages.CourseNotFound);
 
-        return await GetDetailAsync(summary, ct);
+        return summary;
     }
 
     internal async Task<CourseDetailResponse> GetDetailAsync(CourseListItem summary, CancellationToken ct)
