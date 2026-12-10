@@ -1,4 +1,5 @@
 using CodeForge.Application.Auth;
+using CodeForge.Application.Comments;
 using CodeForge.Application.Courses;
 using CodeForge.Application.Dashboard;
 using CodeForge.Application.Judging;
@@ -30,6 +31,7 @@ public static class DependencyInjection
         services.AddValidatorsFromAssemblyContaining<AuthService>();
 
         services.AddScoped<AuthService>();
+        services.AddScoped<CommentService>();
         services.AddScoped<CourseService>();
         services.AddScoped<CourseManageService>();
         services.AddScoped<LeaderboardService>();

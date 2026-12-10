@@ -11,6 +11,5 @@ public record ProblemDetailResponse : ProblemListItem
     public LinkedLessonContextResponse? LinkedLessonContext { get; init; }
     public bool HasEditorial { get; init; }
 
-    /// <summary>Always 0 until discussion (P2) has a backend table.</summary>
     public int CommentCount { get; init; }
 }

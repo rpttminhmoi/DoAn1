@@ -57,8 +57,9 @@ builder.Services.AddHostedService<JudgeWorker>();
 builder.Services.AddRateLimiter(options =>
 {
     options.RejectionStatusCode = StatusCodes.Status429TooManyRequests;
-    options.AddPolicy("run-code", context => JudgeLimit(context, 10));
-    options.AddPolicy("submit-code", context => JudgeLimit(context, 5));
+    options.AddPolicy("run-code", context => PerUserLimit(context, 10));
+    options.AddPolicy("submit-code", context => PerUserLimit(context, 5));
+    options.AddPolicy("comment", context => PerUserLimit(context, 10));
 });
 
 builder.Services.AddHealthChecks();
@@ -110,7 +111,7 @@ app.MapHealthChecks("/health");
 
 app.Run();
 
-static RateLimitPartition<string> JudgeLimit(HttpContext context, int requestsPerMinute) =>
+static RateLimitPartition<string> PerUserLimit(HttpContext context, int requestsPerMinute) =>
     RateLimitPartition.GetFixedWindowLimiter(context.User.FindFirst("sub")?.Value ?? "anonymous",
         _ => new FixedWindowRateLimiterOptions
         {

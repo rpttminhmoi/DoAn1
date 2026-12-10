@@ -21,6 +21,7 @@ Dùng đúng các tên dưới đây trong code, test và tài liệu. Muốn đ
 | Chủ sở hữu | `OwnerId` | Người tạo khóa học / bài tập. Quyết định ai được sửa. |
 | Tiến độ | `LessonProgress` | Bài học đã hoàn thành. Bài học có gắn bài tập thì chỉ tính xong khi có bài nộp `AC`. |
 | Đăng ký khóa | `Enrollment` | Người học tham gia một khóa (P1). |
+| Bình luận | `ProblemComment` | Thảo luận một cấp dưới bài tập (P2). Người viết, chủ bài tập hoặc Admin được xóa. |
 
 ## Bẫy và quy tắc bất biến
 

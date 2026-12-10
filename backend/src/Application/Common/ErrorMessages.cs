@@ -13,6 +13,12 @@ public static class ErrorMessages
     public const string LessonNotFound = "Không tìm thấy bài học.";
     public const string ProblemNotFound = "Không tìm thấy bài tập.";
 
+    public const string EditorialNotFound = "Bài tập này chưa có lời giải.";
+    public const string EditorialLocked = "Bạn cần nộp bài đạt kết quả AC trước khi xem lời giải chi tiết của bài này.";
+
+    public const string CommentNotFound = "Không tìm thấy bình luận.";
+    public const string CommentDeleteForbidden = "Bạn không có quyền xóa bình luận này.";
+
     public const string LessonLockedFormat = "Bạn cần hoàn thành \"{0}\" trước khi mở bài học này.";
 
     public const string EmailInvalid = "Email không đúng định dạng.";

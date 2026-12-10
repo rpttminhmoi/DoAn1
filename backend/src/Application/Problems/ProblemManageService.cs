@@ -36,6 +36,7 @@ public class ProblemManageService(IAppDbContext db, ICurrentUser user, IJudgeCli
                 StatementMarkdown = p.StatementMarkdown,
                 HasEditorial = p.EditorialMarkdown != null && p.EditorialMarkdown.Trim() != "",
                 EditorialMarkdown = p.EditorialMarkdown,
+                CommentCount = db.ProblemComments.Count(c => c.ProblemId == p.Id),
                 SampleTestCases = p.TestCases.Where(t => t.IsSample).OrderBy(t => t.OrderIndex)
                     .Select(t => new TestCaseResponse(t.Id, t.ProblemId, t.Input, t.ExpectedOutput, t.IsSample, t.OrderIndex))
                     .ToList(),
