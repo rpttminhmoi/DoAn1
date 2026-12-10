@@ -91,6 +91,7 @@ public class ProblemService(IAppDbContext db, ICurrentUser currentUser)
                 IsSolved = solvedIds.Contains(p.Id),
                 StatementMarkdown = p.StatementMarkdown,
                 HasEditorial = p.EditorialMarkdown != null && p.EditorialMarkdown.Trim() != "",
+                CommentCount = db.ProblemComments.Count(c => c.ProblemId == p.Id),
             })
             .FirstOrDefaultAsync(ct);
 

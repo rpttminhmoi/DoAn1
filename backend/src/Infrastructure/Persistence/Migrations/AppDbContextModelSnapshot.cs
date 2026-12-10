@@ -339,6 +339,47 @@ namespace CodeForge.Infrastructure.Persistence.Migrations
                     b.ToTable("problems", (string)null);
                 });
 
+            modelBuilder.Entity("CodeForge.Domain.Entities.ProblemComment", b =>
+                {
+                    b.Property<Guid>("Id")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("uuid")
+                        .HasColumnName("id");
+
+                    b.Property<string>("Content")
+                        .IsRequired()
+                        .HasMaxLength(2000)
+                        .HasColumnType("character varying(2000)")
+                        .HasColumnName("content");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("created_at");
+
+                    b.Property<Guid>("ProblemId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("problem_id");
+
+                    b.Property<DateTime?>("UpdatedAt")
+                        .HasColumnType("timestamp with time zone")
+                        .HasColumnName("updated_at");
+
+                    b.Property<Guid>("UserId")
+                        .HasColumnType("uuid")
+                        .HasColumnName("user_id");
+
+                    b.HasKey("Id")
+                        .HasName("pk_problem_comments");
+
+                    b.HasIndex("UserId")
+                        .HasDatabaseName("ix_problem_comments_user_id");
+
+                    b.HasIndex("ProblemId", "CreatedAt")
+                        .HasDatabaseName("ix_problem_comments_problem_id_created_at");
+
+                    b.ToTable("problem_comments", (string)null);
+                });
+
             modelBuilder.Entity("CodeForge.Domain.Entities.Submission", b =>
                 {
                     b.Property<Guid>("Id")
@@ -666,6 +707,27 @@ namespace CodeForge.Infrastructure.Persistence.Migrations
                         .HasConstraintName("fk_problems_users_owner_id");
 
                     b.Navigation("Owner");
+                });
+
+            modelBuilder.Entity("CodeForge.Domain.Entities.ProblemComment", b =>
+                {
+                    b.HasOne("CodeForge.Domain.Entities.Problem", "Problem")
+                        .WithMany()
+                        .HasForeignKey("ProblemId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_problem_comments_problems_problem_id");
+
+                    b.HasOne("CodeForge.Domain.Entities.User", "User")
+                        .WithMany()
+                        .HasForeignKey("UserId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired()
+                        .HasConstraintName("fk_problem_comments_users_user_id");
+
+                    b.Navigation("Problem");
+
+                    b.Navigation("User");
                 });
 
             modelBuilder.Entity("CodeForge.Domain.Entities.Submission", b =>
