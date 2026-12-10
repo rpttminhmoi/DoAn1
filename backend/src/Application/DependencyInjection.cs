@@ -1,5 +1,6 @@
 using CodeForge.Application.Auth;
 using CodeForge.Application.Courses;
+using CodeForge.Application.Dashboard;
 using CodeForge.Application.Judging;
 using CodeForge.Application.Leaderboard;
 using CodeForge.Application.Lessons;
@@ -33,6 +34,7 @@ public static class DependencyInjection
         services.AddScoped<CourseManageService>();
         services.AddScoped<LeaderboardService>();
         services.AddScoped<LessonService>();
+        services.AddScoped<ManageStatsService>();
         services.AddScoped<ProblemService>();
         services.AddScoped<ProblemManageService>();
         services.AddScoped<RunService>();
