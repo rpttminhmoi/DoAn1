@@ -38,9 +38,7 @@ public class SubmissionJudge(IAppDbContext db, IJudgeClient judge)
         {
             var test = problem.Cases[index];
             var result = execution.Cases[index];
-            var verdict = result.Verdict;
-            if (verdict == Verdict.AC && !OutputComparer.Matches(result.Stdout, test.ExpectedOutput))
-                verdict = Verdict.WA;
+            var verdict = OutputComparer.Grade(result, test.ExpectedOutput);
 
             results.Add(new SubmissionTestResult
             {

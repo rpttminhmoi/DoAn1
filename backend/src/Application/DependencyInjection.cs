@@ -33,6 +33,7 @@ public static class DependencyInjection
         services.AddScoped<LeaderboardService>();
         services.AddScoped<LessonService>();
         services.AddScoped<ProblemService>();
+        services.AddScoped<ProblemManageService>();
         services.AddScoped<RunService>();
         services.AddScoped<SubmissionService>();
         services.AddScoped<SubmissionJudge>();
