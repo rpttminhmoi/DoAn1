@@ -1,5 +1,6 @@
 using CodeForge.Application.Courses;
 using CodeForge.Application.Courses.Dtos;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace CodeForge.Api.Controllers;
@@ -15,4 +16,9 @@ public class CoursesController(CourseService courses) : ControllerBase
     [HttpGet("{slug}")]
     public Task<CourseDetailResponse> GetBySlug(string slug, CancellationToken ct) =>
         courses.GetBySlugAsync(slug, ct);
+
+    [Authorize]
+    [HttpPost("{slug}/enroll")]
+    public Task<EnrollmentResponse> Enroll(string slug, CancellationToken ct) =>
+        courses.EnrollAsync(slug, ct);
 }

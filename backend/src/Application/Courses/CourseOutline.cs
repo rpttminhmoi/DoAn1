@@ -40,26 +40,51 @@ public static class CourseOutline
         if (userId is not { } uid || lessons.Count == 0)
             return [];
 
+        var byUser = await GetCompletedLessonIdsByUserAsync(db, [uid], lessons, ct);
+        return byUser[uid];
+    }
+
+    /// <summary>
+    /// Completed lessons for many users at once, in at most two queries (no query per user).
+    /// Every requested user has an entry, possibly empty.
+    /// </summary>
+    public static async Task<Dictionary<Guid, HashSet<Guid>>> GetCompletedLessonIdsByUserAsync(
+        IAppDbContext db,
+        IReadOnlyCollection<Guid> userIds,
+        IReadOnlyCollection<(Guid LessonId, Guid? ProblemId)> lessons,
+        CancellationToken ct)
+    {
+        var result = userIds.Distinct().ToDictionary(id => id, _ => new HashSet<Guid>());
+        if (result.Count == 0 || lessons.Count == 0)
+            return result;
+
+        var uids = result.Keys.ToList();
         var theoryLessonIds = lessons.Where(l => l.ProblemId == null).Select(l => l.LessonId).ToList();
         var problemIds = lessons.Where(l => l.ProblemId.HasValue).Select(l => l.ProblemId!.Value).Distinct().ToList();
 
-        var completed = theoryLessonIds.Count == 0
-            ? []
-            : await db.LessonProgress.AsNoTracking()
-                .Where(p => p.UserId == uid && theoryLessonIds.Contains(p.LessonId))
-                .Select(p => p.LessonId)
-                .ToListAsync(ct);
-
-        var solved = problemIds.Count == 0
-            ? []
-            : await SolvedProblemIds(db, uid).Where(id => problemIds.Contains(id)).Distinct().ToListAsync(ct);
-
-        var result = completed.ToHashSet();
-        foreach (var (lessonId, problemId) in lessons)
+        if (theoryLessonIds.Count > 0)
         {
-            if (problemId is { } pid && solved.Contains(pid))
-                result.Add(lessonId);
+            var completed = await db.LessonProgress.AsNoTracking()
+                .Where(p => uids.Contains(p.UserId) && theoryLessonIds.Contains(p.LessonId))
+                .Select(p => new { p.UserId, p.LessonId })
+                .ToListAsync(ct);
+            foreach (var row in completed)
+                result[row.UserId].Add(row.LessonId);
         }
+
+        if (problemIds.Count > 0)
+        {
+            var solved = await db.Submissions.AsNoTracking()
+                .Where(s => uids.Contains(s.UserId) && s.Status == SubmissionStatus.Done && s.Verdict == Verdict.AC
+                    && problemIds.Contains(s.ProblemId))
+                .Select(s => new { s.UserId, s.ProblemId })
+                .Distinct()
+                .ToListAsync(ct);
+            var lessonsByProblem = lessons.Where(l => l.ProblemId.HasValue).ToLookup(l => l.ProblemId!.Value, l => l.LessonId);
+            foreach (var row in solved)
+                result[row.UserId].UnionWith(lessonsByProblem[row.ProblemId]);
+        }
+
         return result;
     }
 

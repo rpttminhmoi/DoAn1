@@ -5,6 +5,7 @@ using CodeForge.Application.Leaderboard;
 using CodeForge.Application.Lessons;
 using CodeForge.Application.Problems;
 using CodeForge.Application.Submissions;
+using CodeForge.Application.Users;
 using CodeForge.Domain.Entities;
 using FluentValidation;
 using Microsoft.AspNetCore.Identity;
@@ -37,6 +38,7 @@ public static class DependencyInjection
         services.AddScoped<RunService>();
         services.AddScoped<SubmissionService>();
         services.AddScoped<SubmissionJudge>();
+        services.AddScoped<UserProfileService>();
 
         return services;
     }

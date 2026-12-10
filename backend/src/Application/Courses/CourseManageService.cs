@@ -28,6 +28,51 @@ public class CourseManageService(IAppDbContext db, ICurrentUser user, CourseServ
         return await courses.GetDetailAsync(summary, ct);
     }
 
+    /// <summary>
+    /// Enrolled learners with progress (same rules as the learner's own view) and latest submission.
+    /// A fixed number of queries, whatever the number of learners.
+    /// </summary>
+    public async Task<IReadOnlyList<CourseLearnerResponse>> GetLearnersAsync(Guid id, CancellationToken ct)
+    {
+        user.RequireEditor();
+        var ownerId = await db.Courses.AsNoTracking().Where(c => c.Id == id).Select(c => (Guid?)c.OwnerId)
+            .SingleOrDefaultAsync(ct) ?? throw new NotFoundException(ErrorMessages.CourseNotFound);
+        user.EnsureCanEdit(ownerId);
+
+        var lessons = await CourseOutline.GetLessonsAsync(db, id, ct);
+        var problemIds = lessons.Where(l => l.ProblemId.HasValue).Select(l => l.ProblemId!.Value).Distinct().ToList();
+
+        var learners = await db.Enrollments.AsNoTracking()
+            .Where(e => e.CourseId == id)
+            .OrderBy(e => e.CreatedAt).ThenBy(e => e.UserId)
+            .Select(e => new
+            {
+                e.UserId,
+                e.User.DisplayName,
+                e.User.Email,
+                EnrolledAt = e.CreatedAt,
+                LastSubmission = db.Submissions
+                    .Where(s => s.UserId == e.UserId && problemIds.Contains(s.ProblemId))
+                    .OrderByDescending(s => s.CreatedAt).ThenByDescending(s => s.Id)
+                    .Select(s => new { s.Problem.Code, s.Verdict, s.CreatedAt })
+                    .FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+
+        var completed = await CourseOutline.GetCompletedLessonIdsByUserAsync(
+            db, learners.Select(l => l.UserId).ToList(), lessons.Select(l => (l.Id, l.ProblemId)).ToList(), ct);
+
+        return learners.Select(l =>
+            {
+                var done = completed.GetValueOrDefault(l.UserId)?.Count ?? 0;
+                return new CourseLearnerResponse(
+                    l.UserId, l.DisplayName, l.Email, l.EnrolledAt, done, lessons.Count,
+                    CourseOutline.ProgressPercent(done, lessons.Count),
+                    l.LastSubmission is { } last ? new LearnerLastSubmission(last.Code, last.Verdict, last.CreatedAt) : null);
+            })
+            .ToList();
+    }
+
     public async Task<CourseListItem> SaveCourseAsync(Guid? id, UpsertCourseRequest request, CancellationToken ct)
     {
         var editorId = user.RequireEditor();
