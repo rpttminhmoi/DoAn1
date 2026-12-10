@@ -15,6 +15,7 @@ public interface IAppDbContext
     DbSet<SubmissionTestResult> SubmissionTestResults { get; }
     DbSet<LessonProgress> LessonProgress { get; }
     DbSet<Enrollment> Enrollments { get; }
+    DbSet<ProblemComment> ProblemComments { get; }
 
     Task<int> SaveChangesAsync(CancellationToken ct = default);
 }

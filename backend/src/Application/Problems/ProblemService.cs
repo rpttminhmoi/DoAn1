@@ -91,6 +91,7 @@ public class ProblemService(IAppDbContext db, ICurrentUser currentUser)
                 IsSolved = solvedIds.Contains(p.Id),
                 StatementMarkdown = p.StatementMarkdown,
                 HasEditorial = p.EditorialMarkdown != null && p.EditorialMarkdown.Trim() != "",
+                CommentCount = db.ProblemComments.Count(c => c.ProblemId == p.Id),
             })
             .FirstOrDefaultAsync(ct);
 
@@ -108,6 +109,41 @@ public class ProblemService(IAppDbContext db, ICurrentUser currentUser)
             SampleTestCases = samples,
             LinkedLessonContext = await GetLinkedLessonAsync(problem.Id, lessonId, ct),
         };
+    }
+
+    /// <summary>
+    /// The editorial unlocks after the viewer's own finished AC submission; the owner and Admin can always read it.
+    /// A problem without an editorial is 404 before any permission check, since hasEditorial is already public.
+    /// </summary>
+    public async Task<ProblemEditorialResponse> GetEditorialAsync(string code, CancellationToken ct)
+    {
+        var userId = currentUser.Id ?? throw new UnauthorizedException(ErrorMessages.NotLoggedIn);
+        var normalizedCode = code.Trim().ToUpperInvariant();
+        var solvedIds = CourseOutline.SolvedProblemIds(db, userId);
+
+        var problem = await db.Problems.AsNoTracking()
+            .Where(p => p.Code.ToUpper() == normalizedCode)
+            .Select(p => new
+            {
+                p.Code,
+                p.OwnerId,
+                p.IsPublic,
+                p.EditorialMarkdown,
+                // Same expression as HasEditorial in the problem detail, so both always agree.
+                HasEditorial = p.EditorialMarkdown != null && p.EditorialMarkdown.Trim() != "",
+                IsSolved = solvedIds.Contains(p.Id),
+            })
+            .FirstOrDefaultAsync(ct);
+
+        var canEdit = problem is not null && currentUser.CanEdit(problem.OwnerId);
+        if (problem is null || (!problem.IsPublic && !canEdit))
+            throw new NotFoundException(ErrorMessages.ProblemNotFound);
+        if (!problem.HasEditorial)
+            throw new NotFoundException(ErrorMessages.EditorialNotFound);
+        if (!canEdit && !problem.IsSolved)
+            throw new ForbiddenException(ErrorMessages.EditorialLocked);
+
+        return new ProblemEditorialResponse(problem.Code, problem.EditorialMarkdown!.Trim());
     }
 
     private async Task<LinkedLessonContextResponse?> GetLinkedLessonAsync(Guid problemId, Guid? preferredLessonId, CancellationToken ct)

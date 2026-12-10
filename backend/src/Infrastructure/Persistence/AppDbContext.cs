@@ -18,6 +18,7 @@ public class AppDbContext(DbContextOptions<AppDbContext> options, TimeProvider c
     public DbSet<SubmissionTestResult> SubmissionTestResults => Set<SubmissionTestResult>();
     public DbSet<LessonProgress> LessonProgress => Set<LessonProgress>();
     public DbSet<Enrollment> Enrollments => Set<Enrollment>();
+    public DbSet<ProblemComment> ProblemComments => Set<ProblemComment>();
 
     protected override void OnModelCreating(ModelBuilder modelBuilder) =>
         modelBuilder.ApplyConfigurationsFromAssembly(typeof(AppDbContext).Assembly);
