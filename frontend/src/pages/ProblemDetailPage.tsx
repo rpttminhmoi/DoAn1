@@ -1,7 +1,7 @@
 /**
  * Không gian làm bài tập & chấm code tự động (F3, F4, F5, F6 + mở rộng P2: F14, F15, F16):
  * - Cột trái: Tabs chuyển đổi giữa Đề bài Markdown + Sample Tests, Lời giải mở sau khi AC (F15) và Thảo luận (F14).
- * - Cột phải: Monaco Editor (C++ 14 / Python 3.12 / Java 21) tự động lưu nháp + nút Gợi ý AI không lộ code (F16).
+ * - Cột phải: Monaco Editor (C++17 / Python 3.12 / Java 21) tự động lưu nháp + nút Gợi ý AI không lộ code (F16).
  * - Luồng Run (`POST /api/run`) & Submit (`POST /api/submissions` + polling `GET /api/submissions/{id}` mỗi 1 giây).
  */
 import React, { useEffect, useState } from 'react';
@@ -51,7 +51,7 @@ import type { ProgrammingLanguage } from '@/types/api';
 
 const LANG_OPTIONS: Array<{ value: ProgrammingLanguage; label: string; monaco: string }> = [
   { value: 'c', label: 'C17 (GCC 14)', monaco: 'c' },
-  { value: 'cpp', label: 'C++ 14 (GCC 14)', monaco: 'cpp' },
+  { value: 'cpp', label: 'C++17 (GCC 14)', monaco: 'cpp' },
   { value: 'python', label: 'Python 3.12', monaco: 'python' },
   { value: 'java', label: 'Java 21 (Temurin)', monaco: 'java' },
 ];

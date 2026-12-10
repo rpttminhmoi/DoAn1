@@ -16,6 +16,27 @@ npm run dev
 
 Vào **Đăng nhập** và chọn một tài khoản demo. Nút **Khôi phục dữ liệu mẫu** đưa dữ liệu Mock về trạng thái ban đầu. Trên điện thoại, nút này nằm trong menu điều hướng. [Mở CodeForge](http://localhost:5173)
 
+## Chạy bản demo bằng Docker Compose
+
+Chạy các lệnh sau ở thư mục gốc trên laptop có Docker Desktop ở chế độ Linux containers. Tạo `.env` từ `.env.example` nếu cần, đặt mật khẩu PostgreSQL riêng và khóa ký JWT ngẫu nhiên dài tối thiểu 32 ký tự.
+
+```powershell
+docker pull gcc:14
+docker pull python:3.12-slim
+docker pull eclipse-temurin:21-jdk
+docker compose up -d --build
+docker compose ps
+```
+
+Mở [CodeForge trên laptop demo](http://127.0.0.1:8080). Nginx chuyển yêu cầu API sang `api:8080`. Lần đầu, API Development áp migration và nạp tài khoản cùng dữ liệu mẫu. PostgreSQL lưu dữ liệu trong volume của Compose. Để thêm khóa C sau khi API sẵn sàng, chạy:
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+Get-Content -Raw -Encoding utf8 backend/data/c-course-practice.sql | docker compose exec -T postgres sh -c 'exec psql -X -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"'
+```
+
+Bản demo dùng tài khoản mẫu có thông tin đăng nhập công khai và API cần Docker socket để chấm bài. Trình chiếu trực tiếp trên laptop qua địa chỉ loopback ở trên. Không mở Cloudflare Tunnel hoặc chuyển tiếp cổng ra Internet. Dùng `docker compose stop` để dừng sau buổi demo.
+
 ## Chạy Live trên máy local
 
 Cần thêm .NET SDK 10 và Docker Desktop đang chạy với Linux containers. Chạy từ thư mục gốc của repo.
@@ -82,8 +103,9 @@ Backend gọi Docker CLI theo context hiện hành, chuẩn bị chương trình
 
 ## Tình trạng tính năng
 
-- **Live** hỗ trợ tài khoản và phân quyền, khóa học và bài học, kho bài tập, Monaco Editor, chạy thử và nộp bài, tiến độ và mở khóa tuần tự, lịch sử nộp bài, bảng xếp hạng, quản lý khóa học/chương/bài học và cấp quyền Author.
-- **Mock** có thêm các luồng quản lý bài tập và nhập test thủ công hoặc qua ZIP, kiểm tra lời giải mẫu, ghi danh và theo dõi học viên, thống kê hồ sơ và quản lý, thảo luận, lời giải và gợi ý AI mô phỏng. Các luồng này đang chờ API Live tương ứng.
+- **Live** hỗ trợ tài khoản và phân quyền, khóa học và bài học, kho bài tập, Monaco Editor, chạy thử và nộp bài, tiến độ và mở khóa tuần tự, lịch sử nộp bài, bảng xếp hạng và cấp quyền Author.
+- Trong **Quản lý nội dung**, Author có thể soạn khóa, chương, bài học và bài tập, nhập test thủ công hoặc tải ZIP, chấm lời giải mẫu rồi xuất bản khóa. Live cũng hỗ trợ ghi danh, theo dõi tiến độ học viên, hồ sơ người học và thống kê quản lý.
+- **Mock** có thêm thảo luận, lời giải mở sau khi AC và gợi ý AI mô phỏng.
 
 ## Kiểm thử
 

@@ -51,7 +51,6 @@ import type {
   UpsertCourseInput,
   UpsertLessonInput,
   UpsertProblemInput,
-  ValidateSolutionResponse,
 } from '@/types/api';
 
 export function ManagePage() {
@@ -123,7 +122,6 @@ export function ManagePage() {
   const [validateTarget, setValidateTarget] = useState<ManageProblemDetail | null>(null);
   const [validateLang, setValidateLang] = useState<ProgrammingLanguage>('cpp');
   const [validateCode, setValidateCode] = useState<string>(STARTER_CODE.cpp);
-  const [validateResult, setValidateResult] = useState<ValidateSolutionResponse | null>(null);
 
   const {
     data: courses = [],
@@ -146,7 +144,7 @@ export function ManagePage() {
     enabled: Boolean(selectedCourseId),
   });
 
-  const { data: courseLearners = [], error: learnersError } = useQuery({
+  const { data: courseLearners = [], isLoading: learnersLoading, error: learnersError } = useQuery({
     queryKey: ['manage-course-learners', selectedCourseId],
     queryFn: () => apiClient.getCourseLearners(selectedCourseId!),
     enabled: Boolean(selectedCourseId),
@@ -187,7 +185,7 @@ export function ManagePage() {
 
   const refreshAll = () =>
     Promise.all(
-      ['manage-courses', 'manage-course-detail', 'manage-problems', 'manage-stats', 'courses', 'course', 'lesson', 'problems']
+      ['manage-courses', 'manage-course-detail', 'manage-problems', 'manage-stats', 'courses', 'course', 'lesson', 'problems', 'problem']
         .map((key) => queryClient.invalidateQueries({ queryKey: [key] }))
     );
 
@@ -203,7 +201,6 @@ export function ManagePage() {
       setSelectedCourseId(saved.id);
       setFeedback('Đã lưu thông tin khóa học.');
     },
-    onError: (err) => setFeedback(err instanceof Error ? err.message : 'Lỗi khi lưu khóa học.'),
   });
 
   const publishCourseMut = useMutation({
@@ -302,7 +299,6 @@ export function ManagePage() {
       refreshAll();
       setFeedback('Đã lưu bài tập và bộ test.');
     },
-    onError: (err) => setFeedback(err instanceof Error ? err.message : 'Lỗi khi lưu bài tập.'),
   });
 
   const deleteProblemMut = useMutation({
@@ -311,6 +307,7 @@ export function ManagePage() {
       refreshAll();
       setFeedback('Đã xóa bài tập.');
     },
+    onError: (err) => setFeedback(getUserErrorMessage(err, 'Không thể xóa bài tập.')),
   });
 
   const uploadZipMut = useMutation({
@@ -329,18 +326,11 @@ export function ManagePage() {
         language: validateLang,
         sourceCode: validateCode,
       }),
-    onSuccess: (res) => setValidateResult(res),
-    onError: (err) =>
-      setFeedback(
-        getUserErrorMessage(
-          err,
-          'Lỗi khi chấm lời giải mẫu.',
-          'Tính năng chấm kiểm tra lời giải mẫu đang chờ Backend triển khai.'
-        )
-      ),
   });
+  const validateResult = validateSolutionMut.data;
 
   const openNewCourseModal = () => {
+    saveCourseMut.reset();
     setEditingCourse(null);
     setCourseForm({
       title: '',
@@ -354,6 +344,7 @@ export function ManagePage() {
   };
 
   const openEditCourseModal = (c: CourseSummary) => {
+    saveCourseMut.reset();
     setEditingCourse(c);
     setCourseForm({
       title: c.title,
@@ -386,6 +377,7 @@ export function ManagePage() {
   };
 
   const openNewProblemModal = () => {
+    saveProblemMut.reset();
     setEditingProblemId(null);
     setProblemForm({
       code: '',
@@ -406,6 +398,7 @@ export function ManagePage() {
   };
 
   const openEditProblemModal = (p: ManageProblemDetail) => {
+    saveProblemMut.reset();
     setEditingProblemId(p.id);
     setProblemForm({
       code: p.code,
@@ -783,7 +776,9 @@ export function ManagePage() {
                     Người học đã đăng ký khóa này ({courseLearners.length})
                   </h3>
 
-                  {learnersError ? (
+                  {learnersLoading ? (
+                    <p role="status" className="text-xs text-slate-500">Đang tải danh sách học viên...</p>
+                  ) : learnersError ? (
                     <p role="alert" className="text-xs text-slate-500">
                       {getUserErrorMessage(
                         learnersError,
@@ -938,9 +933,10 @@ export function ManagePage() {
                             size="sm"
                             onClick={() => {
                               setValidateTarget(p);
-                              setValidateResult(null);
-                              setValidateLang('cpp');
-                              setValidateCode(STARTER_CODE.cpp);
+                              validateSolutionMut.reset();
+                              const lang = p.tags.includes('C17') ? 'c' : 'cpp';
+                              setValidateLang(lang);
+                              setValidateCode(STARTER_CODE[lang]);
                             }}
                           >
                             <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
@@ -964,6 +960,7 @@ export function ManagePage() {
                             variant="ghost"
                             size="sm"
                             className="text-rose-600"
+                            aria-label={`Xóa bài tập ${p.code}`}
                             onClick={() => {
                               if (window.confirm(`Xóa bài tập ${p.code}?`)) {
                                 deleteProblemMut.mutate(p.id);
@@ -1088,7 +1085,6 @@ export function ManagePage() {
           <div>
             <label className="block text-xs font-semibold mb-1">Mô tả khóa học</label>
             <Textarea
-              required
               rows={3}
               value={courseForm.description}
               onChange={(e) => setCourseForm((prev) => ({ ...prev, description: e.target.value }))}
@@ -1107,6 +1103,11 @@ export function ManagePage() {
           </label>
 
           <div className="flex justify-end gap-2 pt-2">
+            {saveCourseMut.error && (
+              <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+                {getUserErrorMessage(saveCourseMut.error, 'Không thể lưu khóa học.')}
+              </p>
+            )}
             <Button type="button" variant="outline" onClick={() => setCourseModalOpen(false)}>
               Hủy
             </Button>
@@ -1241,6 +1242,9 @@ export function ManagePage() {
               <Input
                 required
                 placeholder="VD: FIBO"
+                maxLength={20}
+                pattern="[A-Za-z0-9_\-]+"
+                title="Dùng chữ, số, dấu gạch ngang hoặc gạch dưới"
                 className="font-mono uppercase"
                 value={problemForm.code}
                 onChange={(e) =>
@@ -1253,6 +1257,7 @@ export function ManagePage() {
               <Input
                 required
                 placeholder="Số Fibonacci thứ N"
+                maxLength={200}
                 value={problemForm.title}
                 onChange={(e) => setProblemForm((prev) => ({ ...prev, title: e.target.value }))}
               />
@@ -1290,7 +1295,7 @@ export function ManagePage() {
               <Input
                 type="number"
                 min={16384}
-                max={524288}
+                max={262144}
                 value={problemForm.memoryLimitKb}
                 onChange={(e) =>
                   setProblemForm((prev) => ({ ...prev, memoryLimitKb: Number(e.target.value) }))
@@ -1457,6 +1462,11 @@ export function ManagePage() {
           </div>
 
           <div className="flex justify-end gap-2 pt-2">
+            {saveProblemMut.error && (
+              <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+                {getUserErrorMessage(saveProblemMut.error, 'Không thể lưu bài tập.')}
+              </p>
+            )}
             <Button type="button" variant="outline" onClick={() => setProblemModalOpen(false)}>
               Hủy
             </Button>
@@ -1484,14 +1494,16 @@ export function ManagePage() {
             <Select
               className="w-48"
               value={validateLang}
+              disabled={validateSolutionMut.isPending}
               onChange={(e) => {
                 const l = e.target.value as ProgrammingLanguage;
                 setValidateLang(l);
                 setValidateCode(STARTER_CODE[l]);
+                validateSolutionMut.reset();
               }}
             >
               <option value="c">C17 (GCC 14)</option>
-              <option value="cpp">C++ 14 (GCC 14)</option>
+              <option value="cpp">C++17 (GCC 14)</option>
               <option value="python">Python 3.12</option>
               <option value="java">Java 21</option>
             </Select>
@@ -1509,11 +1521,20 @@ export function ManagePage() {
             <CodeEditor
               language={validateLang}
               value={validateCode}
-              onChange={(v) => setValidateCode(v ?? '')}
+              onChange={(v) => {
+                setValidateCode(v ?? '');
+                validateSolutionMut.reset();
+              }}
+              readOnly={validateSolutionMut.isPending}
               fontSize={13}
             />
           </div>
 
+          {validateSolutionMut.error && (
+            <p role="alert" className="text-sm text-rose-700 dark:text-rose-300">
+              {getUserErrorMessage(validateSolutionMut.error, 'Không thể chấm lời giải mẫu.')}
+            </p>
+          )}
           {validateResult && (
             <div
               className={`p-4 rounded-xl border space-y-2 ${

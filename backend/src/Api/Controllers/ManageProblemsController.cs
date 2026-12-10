@@ -47,7 +47,7 @@ public class ManageProblemsController(ProblemManageService problems) : Controlle
     [HttpPost("{id:guid}/tests")]
     [RequestSizeLimit(UploadRequestLimit)]
     [RequestFormLimits(MultipartBodyLengthLimit = UploadRequestLimit, MemoryBufferThreshold = (int)UploadRequestLimit)]
-    public async Task<ImportTestsResponse> ImportTests(Guid id, [FromForm] IFormFile? file, CancellationToken ct)
+    public async Task<ImportTestsResponse> ImportTests(Guid id, IFormFile? file, CancellationToken ct)
     {
         if (file is null)
             throw new BadRequestException("Vui lòng chọn file .zip để tải lên.");

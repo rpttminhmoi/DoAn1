@@ -15,7 +15,7 @@ import type { ProgrammingLanguage } from '@/types/api';
 
 const LANG_LABELS: Record<ProgrammingLanguage, string> = {
   c: 'C17',
-  cpp: 'C++ 14',
+  cpp: 'C++17',
   python: 'Python 3.12',
   java: 'Java 21',
 };
