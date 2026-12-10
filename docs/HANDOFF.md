@@ -1,6 +1,6 @@
 # Handoff: Đồ án web dạy code
 
-Cập nhật: tối thứ Năm 10/12/2026 (Ngày 6), một ngày trước demo. Người viết: Đức (soạn cùng Claude).
+Cập nhật: 23h40 thứ Năm 10/12/2026 (Ngày 6), một ngày trước demo. Người viết: Đức (soạn cùng Claude).
 
 Đọc file này trước khi bắt đầu một phiên làm việc mới, dù là người hay AI agent. Thứ tự đọc tiếp theo: `AGENTS.md` → `docs/CONVENTIONS.md` → `CONTEXT.md`. Chuẩn bị và kịch bản demo nằm trong `docs/DEMO.md`.
 
@@ -40,7 +40,8 @@ Muốn đổi điểm nào thì báo cả nhóm và sửa file này cùng tài l
 | D12 | API contract chốt trước 12h trưa thứ Bảy 05/12 | Để Moi code frontend song song |
 | D13 | **Hợp đồng API = `frontend/src/api/client.ts` + `frontend/src/types/api.ts`** | Frontend xong trước backend |
 | D14 | **Image chấm phải pull sẵn**: `gcc:14` (C17 và C++17), `python:3.12-slim`, `eclipse-temurin:21-jdk`. Container chấm chạy với `--pull=never` | Không để lần nộp đầu tiên phải tải image vài trăm MB. Thiếu image thì lần chấm đó báo lỗi hệ thống chấm, không tự tải |
-| D15 | **Không làm backend cho P2** (F14 Thảo luận, F15 Lời giải, F16 Gợi ý AI). Live chạy với `VITE_ENABLE_P2=false` | Hết thời gian; P2 không nằm trong phạm vi bắt buộc |
+| D15 | **P2 làm sau khi P0/P1 đã xong:** F15 Lời giải và F14 Thảo luận đã có backend (nhánh `feat/be-p2`); F16 Gợi ý AI chưa làm. Live vẫn chạy `VITE_ENABLE_P2=false`, vì cờ này bật cả 3 tính năng một lúc | P0, P1 đã xong và đã kiểm thử Live ngày 10/12 nên còn thời gian cho P2. Bật cờ khi chưa có F16 thì nút Gợi ý sẽ báo lỗi |
+| D16 | **CI backend bằng GitHub Actions** (`.github/workflows/backend-ci.yml`): restore, build Release với `-warnaserror -warnnotaserror:NU1903`, test. Chạy khi push lên mọi nhánh và PR vào `main`, chỉ khi đổi `backend/**` hoặc chính file workflow | Đúng tiêu chí "PR đỏ thì không merge" của kế hoạch. Loại riêng NU1903 vì đó là lỗ hổng đã biết của package gián tiếp (xem mục 5); mọi warning khác vẫn làm CI đỏ |
 
 **Phạm vi P0** (phải có lúc demo):
 - F1 Auth và 3 role
@@ -77,22 +78,29 @@ Cập nhật 10/12/2026. Repo: https://github.com/rpttminhmoi/DoAn1.
 - PR #2: chấm bài bằng Docker (`/api/run`, `/api/submissions`, worker), lịch sử nộp bài, bảng xếp hạng, quản lý khóa học / chương / bài học, cấp quyền Author.
 - PR #3: khóa **Kỹ thuật lập trình cơ bản với C** (7 chương, 20 bài học, 20 bài thực hành), nạp bằng `backend/data/c-course-practice.sql`. Có thể chạy lại file này trên cùng DB; chủ sở hữu là `author@bkcode.vn`. Lệnh nạp nằm trong `README.md`.
 
-**Trên nhánh `feat/be-manage-problems` (PR #4, chờ merge):**
-- Quản lý bài tập: `GET/POST /api/manage/problems`, `PUT/DELETE /api/manage/problems/{id}`.
-- Upload test: `POST /api/manage/problems/{id}/tests` nhận file `.zip` gồm các cặp `1.in` + `1.out` (hoặc `.ans`). Giới hạn: file tối đa 10 MB, giải nén tối đa 20 MB, tối đa 100 test.
-- Kiểm tra lời giải mẫu: `POST /api/manage/problems/{id}/validate` chạy lời giải với toàn bộ test, không lưu thành bài nộp.
-- Ghi danh: `POST /api/courses/{slug}/enroll`. Gọi lại nhiều lần không tạo bản ghi trùng.
-- Hồ sơ: `GET /api/users/me/profile`.
-- Danh sách học viên: `GET /api/manage/courses/{id}/learners`.
-- Thống kê quản lý: `GET /api/manage/stats`. Author chỉ thấy số liệu nội dung của mình, Admin thấy toàn hệ thống.
-- Commit: `e7783b0`, `54f16e1`, `837da31`.
+- PR #4 (`feat/be-manage-problems`, merge lúc 22:41 ngày 10/12, commit merge `0820324`):
+  - Quản lý bài tập: `GET/POST /api/manage/problems`, `PUT/DELETE /api/manage/problems/{id}`.
+  - Upload test: `POST /api/manage/problems/{id}/tests` nhận file `.zip` gồm các cặp `1.in` + `1.out` (hoặc `.ans`). Giới hạn: file tối đa 10 MB, giải nén tối đa 20 MB, tối đa 100 test.
+  - Kiểm tra lời giải mẫu: `POST /api/manage/problems/{id}/validate` chạy lời giải với toàn bộ test, không lưu thành bài nộp.
+  - Ghi danh: `POST /api/courses/{slug}/enroll`. Gọi lại nhiều lần không tạo bản ghi trùng.
+  - Hồ sơ: `GET /api/users/me/profile`.
+  - Danh sách học viên: `GET /api/manage/courses/{id}/learners`.
+  - Thống kê quản lý: `GET /api/manage/stats`. Author chỉ thấy số liệu nội dung của mình, Admin thấy toàn hệ thống.
+
+**PR đang mở:**
+- **PR #5** (`feat/be-manage-problems`, commit `cd8a8ed`): chỉ tài liệu (README, HANDOFF, `docs/DEMO.md` gồm kịch bản demo, câu hỏi thường gặp, kết quả thử code độc). Commit này push sau khi PR #4 đã merge nên phải mở PR riêng.
+- **PR #6** (`feat/be-p2`, có cả commit tài liệu ở trên):
+  - `244bd53` CI backend (D16). Lần chạy đầu trên GitHub: xanh.
+  - `b9e7773` F15 Lời giải: `GET /api/problems/{code}/editorial`. Chủ bài, Admin, hoặc người đã có bài nộp AC (Done) mới xem được, còn lại 403; bài không có lời giải 404; bài ẩn 404 với người không có quyền. Dùng cột `EditorialMarkdown` có sẵn, không migration.
+  - `44191b5` F14 Thảo luận: `GET/POST /api/problems/{code}/comments`, `DELETE /api/comments/{id}`. Bình luận một cấp, 1–2000 ký tự sau trim, khách đọc được, đăng cần đăng nhập, giới hạn 10 bình luận/phút/người. Người viết, chủ bài tập hoặc Admin xóa được (giống Mock). `commentCount` đếm thật ở chi tiết bài và danh sách quản lý. **Có migration `AddProblemComments`** (chỉ thêm bảng `problem_comments`); API tự áp khi khởi động ở Development.
 
 **Kiểm thử:**
-- Backend: `dotnet build` 0 warning, `dotnet test` **84/84 pass**.
-- Nhóm đã kiểm thử Live trên giao diện ngày 10/12.
+- Backend (nhánh `feat/be-p2`): build như CI 0 lỗi (chỉ còn warning `NU1903`), `dotnet test` **104/104 pass**.
+- Ngày 10/12 đã kiểm thử Live trên máy demo (qua giao diện và gọi API trực tiếp): mở khóa tuần tự, chấm đủ verdict bằng C/C++/Python/Java, quản lý bài tập + upload ZIP + kiểm tra lời giải, ghi danh, hồ sơ, học viên, thống kê (Admin và Author), F15, F14, phân quyền giữa các Author.
+- Đã thử code độc vào bộ chấm (fork bomb, gọi mạng, ghi file, in output lớn, `sleep`, bom lúc biên dịch, mã nguồn quá dài, xem bài nộp của người khác): không lọt. Bảng kết quả ở `docs/DEMO.md` mục 5.
 - Frontend: README ghi Vitest 39 ca; lần cập nhật này không chạy lại.
 
-**Live đã có mọi tính năng trừ P2.** P2 chỉ chạy ở Mock (xem D15).
+**Live đã có mọi tính năng P0, P1; trong P2 đã có F14, F15 (PR #6), còn F16 chỉ chạy ở Mock** (xem D15).
 
 **Điểm khác kế hoạch / khác Mock (frontend và test cần biết):**
 - **Id là Guid.** Seed dùng Guid cố định theo tiền tố: `1…` user, `2…` khóa, `3…` chương, `4…` bài học, `5…` bài tập, `6…` test. Ví dụ `l-cpp-1` trong Mock tương ứng `40000000-0000-0000-0000-000000000001`.
@@ -102,7 +110,8 @@ Cập nhật 10/12/2026. Repo: https://github.com/rpttminhmoi/DoAn1.
 - `POST /api/lessons/{id}/complete` với bài có gắn bài tập **không ghi tiến độ**, mà trả `{ completed: false }` cho tới khi có bài nộp AC. Bài không gắn bài tập thì ghi như Mock.
 - `enrolledCourses` trong hồ sơ gồm khóa đã ghi danh **hoặc** đã có tiến độ, giống Mock. Lý do: người học trước khi có endpoint ghi danh không có bản ghi `Enrollment`.
 - Thống kê quản lý: `totalAuthors` luôn là số Author của toàn hệ thống, kể cả khi Author xem (giống Mock).
-- Lọc tag ở `GET /api/problems` so khớp chính xác. `commentCount` luôn bằng 0 vì P2 không có backend.
+- Lọc tag ở `GET /api/problems` so khớp chính xác. Danh sách công khai `GET /api/problems` không có `commentCount` (type `ProblemSummary` không có trường này, Mock cũng vậy).
+- Lời giải (F15): bài không có lời giải trả 404, Mock thì tự sinh một đoạn hướng dẫn chung. Bình luận (F14): tối đa 2000 ký tự, Mock là 1000.
 
 **Hạn chế đã biết** (đã chấp nhận, không sửa trước demo):
 - **Thay bộ test làm mất chi tiết của bài nộp cũ.** Chỉ xảy ra khi bộ test thật sự đổi: upload `.zip`, hoặc lưu bài tập với `testCases` khác bộ hiện có (so theo thứ tự `input`, `expectedOutput`, `isSample`, sau khi đổi CRLF thành LF và bỏ khoảng trắng cuối dòng). Lưu lại đúng bộ test cũ thì test và Id được giữ nguyên. Khi thay, toàn bộ test cũ bị xóa; FK `submission_test_results → test_cases` là cascade nên bài nộp cũ mất kết quả từng test. Verdict, số test đạt, thời gian và bộ nhớ của bài nộp vẫn còn.
@@ -119,17 +128,17 @@ Cập nhật 10/12/2026. Repo: https://github.com/rpttminhmoi/DoAn1.
 
 | Khi nào | Việc |
 | --- | --- |
-| Tối T5 10/12 | Review rồi merge PR #4 vào `main`. Máy demo pull `main`, chạy `dotnet build`, `dotnet test`, rồi chạy thử toàn bộ `docs/DEMO.md` một lần |
-| Sáng T6 11/12 | Chỉ sửa bug chặn demo. Làm sạch DB theo `docs/DEMO.md` mục 2. Tập demo 2 lần, bấm giờ |
+| Tối T5 10/12 hoặc sáng T6 | Moi merge PR #5 và PR #6 (PR #6 đã gồm commit của PR #5). Kiểm tra CI xanh. Quyết định có làm F16 không: cần API key Gemini (Google AI Studio, miễn phí), lưu bằng `dotnet user-secrets`, không commit; demo F16 cần Internet |
+| Sáng T6 11/12 | Máy demo: `git switch main`, `git pull`, `dotnet build`, `dotnet test`. **Làm sạch DB** theo `docs/DEMO.md` mục 2 (DB hiện có tài khoản test `qa…`, `sec…`, `ed…`, `cm…@test.vn` và bình luận "rate test" dưới HELLO). Tập demo 2 lần, bấm giờ |
 | Lúc demo | Chạy theo `docs/DEMO.md` mục 3. Có sự cố thì dùng phương án dự phòng ở mục 6 |
 
 **Không bao giờ demo phần chấm bằng chế độ Mock** rồi nói là chấm thật. Nếu phải chuyển sang Mock thì nói rõ với thầy đó là bản giao diện.
 
 ## 5. Việc còn lại sau demo
 
-1. **P2: Thảo luận (F14), Lời giải (F15), Gợi ý AI (F16).** Frontend đã có và đã khai endpoint trong `client.ts` (phần "P2 Endpoints"), backend chưa có API nào. Làm xong thì bật lại `VITE_ENABLE_P2` ở Live.
+1. **F16 Gợi ý AI** (`POST /api/problems/{code}/ai-hint`, type `AiHintRequest` / `AiHintResponse`): gọi Gemini qua HttpClient, key đọc từ cấu hình `Gemini:ApiKey` (user-secrets, không commit), system prompt chỉ gợi ý hướng đi, không đưa code; thiếu key hoặc lỗi thì 503 thân thiện; có timeout và rate limit. Xong thì bật `VITE_ENABLE_P2=true` ở Live, sửa README và `docs/DEMO.md` cho khớp.
 2. **Thêm `.gitattributes`** (vd `* text=auto eol=lf`) rồi chạy `git add --renormalize .` một lần trong một PR riêng, để `core.autocrlf=true` trên Windows không làm phình diff nữa.
-3. **Kiểm tra cảnh báo NuGet `NU1903`**: package `Microsoft.Bcl.Cryptography` 10.0.2 có lỗ hổng mức high và vào repo gián tiếp qua dependency của `Infrastructure`. Cảnh báo đã hiện ngày 10/12 khi restore một project thử có tham chiếu `Infrastructure`; build của repo không hiện, có thể do restore đã được cache. Tìm package nào kéo nó vào (`dotnet list backend/App.sln package --include-transitive --vulnerable`), rồi nâng phiên bản.
+3. **Sửa cảnh báo NuGet `NU1903`**: package `Microsoft.Bcl.Cryptography` 10.0.2 có lỗ hổng mức high, vào repo gián tiếp qua `Microsoft.IdentityModel.JsonWebTokens` 8.25.0 (project `Application`). Đã xác nhận ngày 10/12: restore mới (`dotnet restore --force`, như trên CI) thì cả 4 project báo NU1903; máy dev không thấy chỉ vì restore đã được cache. Cách sửa: thêm `PackageReference` ghim bản đã vá, rồi bỏ `-warnnotaserror:NU1903` trong `backend-ci.yml`. Làm trong một PR riêng.
 4. **Sửa `docs/CONVENTIONS.md` mục 3.10** cho khớp code thật (xem "Chỗ code khác với CONVENTIONS" ở mục 2).
 
 ## 6. Lưu ý quan trọng
@@ -139,6 +148,8 @@ Cập nhật 10/12/2026. Repo: https://github.com/rpttminhmoi/DoAn1.
 - **Judge0 không chạy trên Windows/WSL.** Đừng mất thời gian thử lại. Sau này lên VPS Linux thì có thể đổi, nhờ `IJudgeClient`.
 - Hai agent không cùng sửa một thư mục cùng lúc. Claude Code sửa `backend/`, Antigravity sửa `frontend/`.
 - Sửa file trên máy Windows thì giữ LF và kiểm tra `git diff --stat` trước khi commit (cho tới khi có `.gitattributes`).
+- **Máy dev của Đức cũng là máy demo.** Thử nghiệm xong phải làm sạch DB (`docs/DEMO.md` mục 2) trước giờ demo.
+- **Khi một PR đã merge, tạo nhánh mới từ `main` cho việc tiếp theo**, đừng push tiếp lên nhánh cũ (bài học từ commit tài liệu phải mở PR #5 riêng).
 
 ## 7. Câu hỏi còn mở
 

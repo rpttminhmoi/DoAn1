@@ -83,7 +83,7 @@ Backend gọi Docker CLI theo context hiện hành, chuẩn bị chương trình
 ## Tình trạng tính năng
 
 - **Live** hỗ trợ mọi tính năng trừ nhóm P2: tài khoản và phân quyền, khóa học và bài học, kho bài tập, Monaco Editor, chạy thử và nộp bài bằng C17, C++, Python hoặc Java, tiến độ và mở khóa tuần tự, lịch sử nộp bài, bảng xếp hạng, quản lý khóa học/chương/bài học, quản lý bài tập với test nhập tay hoặc file ZIP, kiểm tra lời giải mẫu, ghi danh khóa học, hồ sơ cá nhân, danh sách học viên, thống kê quản lý và cấp quyền Author.
-- **Chỉ có ở Mock:** nhóm P2 gồm thảo luận, lời giải và gợi ý AI mô phỏng. Nhóm này cố ý không làm API Live, nên khi chạy Live hãy đặt `VITE_ENABLE_P2=false`.
+- **Nhóm P2:** thảo luận (F14) và lời giải mở sau khi AC (F15) đã có API Live; gợi ý AI (F16) mới chỉ có ở Mock. Vì `VITE_ENABLE_P2` bật cả ba cùng lúc, khi chạy Live hãy giữ `VITE_ENABLE_P2=false` cho tới khi có F16.
 
 ## Kiểm thử
 
@@ -94,7 +94,7 @@ dotnet build backend/App.sln
 dotnet test backend/App.sln
 ```
 
-Bộ test backend (xUnit) hiện có 84 ca, tất cả đều pass. Nếu API đang chạy bằng `dotnet run`, hãy dừng nó trước khi build, vì tiến trình API giữ khóa các file DLL trong `backend/src/Api/bin`.
+Bộ test backend (xUnit) hiện có 104 ca, tất cả đều pass. GitHub Actions (`.github/workflows/backend-ci.yml`) tự chạy build và test mỗi khi có thay đổi trong `backend/`. Nếu API đang chạy bằng `dotnet run`, hãy dừng nó trước khi build, vì tiến trình API giữ khóa các file DLL trong `backend/src/Api/bin`.
 
 Chạy frontend từ thư mục gốc trong cửa sổ riêng. Playwright dùng Google Chrome và khởi động Vite ở cổng 5173. Hãy dừng Vite Live trên cổng này trước khi chạy bộ Playwright Mock.
 
