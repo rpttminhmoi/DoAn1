@@ -82,8 +82,8 @@ Backend gọi Docker CLI theo context hiện hành, chuẩn bị chương trình
 
 ## Tình trạng tính năng
 
-- **Live** hỗ trợ tài khoản và phân quyền, khóa học và bài học, kho bài tập, Monaco Editor, chạy thử và nộp bài, tiến độ và mở khóa tuần tự, lịch sử nộp bài, bảng xếp hạng, quản lý khóa học/chương/bài học và cấp quyền Author.
-- **Mock** có thêm các luồng quản lý bài tập và nhập test thủ công hoặc qua ZIP, kiểm tra lời giải mẫu, ghi danh và theo dõi học viên, thống kê hồ sơ và quản lý, thảo luận, lời giải và gợi ý AI mô phỏng. Các luồng này đang chờ API Live tương ứng.
+- **Live** hỗ trợ mọi tính năng trừ nhóm P2: tài khoản và phân quyền, khóa học và bài học, kho bài tập, Monaco Editor, chạy thử và nộp bài bằng C17, C++, Python hoặc Java, tiến độ và mở khóa tuần tự, lịch sử nộp bài, bảng xếp hạng, quản lý khóa học/chương/bài học, quản lý bài tập với test nhập tay hoặc file ZIP, kiểm tra lời giải mẫu, ghi danh khóa học, hồ sơ cá nhân, danh sách học viên, thống kê quản lý và cấp quyền Author.
+- **Chỉ có ở Mock:** nhóm P2 gồm thảo luận, lời giải và gợi ý AI mô phỏng. Nhóm này cố ý không làm API Live, nên khi chạy Live hãy đặt `VITE_ENABLE_P2=false`.
 
 ## Kiểm thử
 
@@ -93,6 +93,8 @@ Chạy backend từ thư mục gốc của repo.
 dotnet build backend/App.sln
 dotnet test backend/App.sln
 ```
+
+Bộ test backend (xUnit) hiện có 84 ca, tất cả đều pass. Nếu API đang chạy bằng `dotnet run`, hãy dừng nó trước khi build, vì tiến trình API giữ khóa các file DLL trong `backend/src/Api/bin`.
 
 Chạy frontend từ thư mục gốc trong cửa sổ riêng. Playwright dùng Google Chrome và khởi động Vite ở cổng 5173. Hãy dừng Vite Live trên cổng này trước khi chạy bộ Playwright Mock.
 
@@ -115,4 +117,4 @@ Lần rà soát gần nhất đã kiểm tra 14 màn hình trên Chrome ở desk
 | [backend/](backend/) | ASP.NET Core 10, EF Core và PostgreSQL. `App.sln` gồm Api, Application, Domain và Infrastructure |
 | [deploy/](deploy/) | Docker Compose cho PostgreSQL cục bộ |
 
-[Hướng dẫn frontend](frontend/README.md) · [Quy ước dự án](docs/CONVENTIONS.md) · [Kế hoạch đồ án](ke-hoach-7-ngay-web-day-code.md)
+[Hướng dẫn frontend](frontend/README.md) · [Kịch bản demo](docs/DEMO.md) · [Quy ước dự án](docs/CONVENTIONS.md) · [Kế hoạch đồ án](ke-hoach-7-ngay-web-day-code.md)
