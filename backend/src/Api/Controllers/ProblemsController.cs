@@ -14,6 +14,7 @@ public class ProblemsController(ProblemService problems) : ControllerBase
     public Task<PagedResult<ProblemListItem>> GetAll([FromQuery] ProblemQuery query, CancellationToken ct) =>
         problems.GetPublicAsync(query, ct);
 
+    [Authorize]
     [HttpGet("{code}")]
     public Task<ProblemDetailResponse> GetByCode(string code, [FromQuery] Guid? lessonId, CancellationToken ct) =>
         problems.GetByCodeAsync(code, lessonId, ct);

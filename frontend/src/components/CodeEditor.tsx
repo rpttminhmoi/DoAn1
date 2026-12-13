@@ -5,8 +5,8 @@
  * - Khi chạy trong môi trường kiểm thử đơn vị (`MODE === 'test'` / jsdom), tự động chuyển sang
  *   `<textarea>` nhẹ để tăng tốc độ chạy Vitest.
  */
-import { useEffect, useState } from 'react';
-import Editor, { loader } from '@monaco-editor/react';
+import { useEffect, useRef, useState } from 'react';
+import Editor, { loader, type OnMount } from '@monaco-editor/react';
 
 let monacoConfiguredPromise: Promise<void> | null = null;
 
@@ -34,6 +34,8 @@ export interface CodeEditorProps {
   onChange?: (value: string | undefined) => void;
   readOnly?: boolean;
   fontSize?: number;
+  disablePaste?: boolean;
+  onBlockedPaste?: () => void;
 }
 
 export function CodeEditor({
@@ -42,9 +44,26 @@ export function CodeEditor({
   onChange,
   readOnly = false,
   fontSize = 14,
+  disablePaste = false,
+  onBlockedPaste,
 }: CodeEditorProps) {
   const isTestEnv = import.meta.env.MODE === 'test';
   const [ready, setReady] = useState(isTestEnv);
+  const disablePasteRef = useRef(disablePaste);
+  const onBlockedPasteRef = useRef(onBlockedPaste);
+  const pasteDisposableRef = useRef<{ dispose: () => void } | null>(null);
+
+  useEffect(() => {
+    disablePasteRef.current = disablePaste;
+    onBlockedPasteRef.current = onBlockedPaste;
+  }, [disablePaste, onBlockedPaste]);
+
+  useEffect(() => {
+    return () => {
+      pasteDisposableRef.current?.dispose();
+      pasteDisposableRef.current = null;
+    };
+  }, []);
 
   useEffect(() => {
     if (isTestEnv) return;
@@ -57,6 +76,15 @@ export function CodeEditor({
     };
   }, [isTestEnv]);
 
+  const handleEditorMount: OnMount = (editor) => {
+    pasteDisposableRef.current?.dispose();
+    pasteDisposableRef.current = editor.onDidPaste((e) => {
+      if (!disablePasteRef.current) return;
+      editor.executeEdits('anti-paste', [{ range: e.range, text: '' }]);
+      onBlockedPasteRef.current?.();
+    });
+  };
+
   if (isTestEnv) {
     return (
       <textarea
@@ -65,6 +93,16 @@ export function CodeEditor({
         readOnly={readOnly}
         value={value}
         onChange={(e) => onChange?.(e.target.value)}
+        onPaste={(e) => {
+          if (!disablePaste) return;
+          e.preventDefault();
+          onBlockedPaste?.();
+        }}
+        onDrop={(e) => {
+          if (!disablePaste) return;
+          e.preventDefault();
+          onBlockedPaste?.();
+        }}
         className="w-full h-full bg-slate-900 text-slate-100 font-mono text-xs p-3"
       />
     );
@@ -79,22 +117,40 @@ export function CodeEditor({
   }
 
   return (
-    <Editor
-      height="100%"
-      theme="vs-dark"
-      language={language}
-      value={value}
-      onChange={onChange}
-      options={{
-        readOnly,
-        minimap: { enabled: false },
-        fontSize,
-        fontFamily: 'JetBrains Mono, Consolas, monospace',
-        scrollBeyondLastLine: false,
-        automaticLayout: true,
-        tabSize: 4,
-        padding: { top: 12, bottom: 12 },
+    <div
+      className="h-full w-full"
+      onPasteCapture={(e) => {
+        if (!disablePasteRef.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onBlockedPasteRef.current?.();
       }}
-    />
+      onDropCapture={(e) => {
+        if (!disablePasteRef.current) return;
+        e.preventDefault();
+        e.stopPropagation();
+        onBlockedPasteRef.current?.();
+      }}
+    >
+      <Editor
+        height="100%"
+        theme="vs-dark"
+        language={language}
+        value={value}
+        onChange={onChange}
+        onMount={handleEditorMount}
+        options={{
+          readOnly,
+          contextmenu: !disablePaste,
+          minimap: { enabled: false },
+          fontSize,
+          fontFamily: 'JetBrains Mono, Consolas, monospace',
+          scrollBeyondLastLine: false,
+          automaticLayout: true,
+          tabSize: 4,
+          padding: { top: 12, bottom: 12 },
+        }}
+      />
+    </div>
   );
 }

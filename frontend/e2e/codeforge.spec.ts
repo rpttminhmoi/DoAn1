@@ -60,6 +60,13 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
     // Wait for offline Monaco Editor to mount in real browser DOM
     await expect(page.locator('.monaco-editor').first()).toBeVisible();
 
+    // Enter a valid 64-bit solution in Monaco before submitting
+    await page.locator('.monaco-editor').first().click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.insertText(
+      '#include <iostream>\nint main(){ long long a, b; std::cin >> a >> b; std::cout << a + b << "\\n"; return 0; }'
+    );
+
     // Click Run -> expect sample output 8 AND Sample Match badge
     await page.getByRole('button', { name: /Chạy thử \(Run\)/i }).click();
     await expect(page.getByText(/Khớp hoàn toàn Ví dụ mẫu #1/i)).toBeVisible();
@@ -247,7 +254,12 @@ test.describe('CodeForge E2E Browser Suite (Kịch bản Demo Đồ án I)', () 
     await page.getByRole('button', { name: 'Gửi bình luận' }).click();
     await expect(page.getByText('Đã rõ hướng dùng kiểu 64-bit, cảm ơn mọi người!')).toBeVisible();
 
-    // 4. Submit AC solution -> Editorial unlocks immediately!
+    // 4. Enter valid 64-bit solution & Submit AC -> Editorial unlocks immediately!
+    await page.locator('.monaco-editor').first().click();
+    await page.keyboard.press('Control+A');
+    await page.keyboard.insertText(
+      '#include <iostream>\nint main(){ long long a, b; std::cin >> a >> b; std::cout << a + b << "\\n"; return 0; }'
+    );
     await page.getByRole('button', { name: /Nộp bài \(Submit\)/i }).click();
     await expect(page.getByText(/AC · Đúng hoàn toàn/i)).toBeVisible({ timeout: 10_000 });
 

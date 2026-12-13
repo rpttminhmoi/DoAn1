@@ -86,6 +86,8 @@ public class JudgingTests
     {
         await using var db = await TestDb.CreateSeededAsync();
         var ct = CancellationToken.None;
+        db.Enrollments.Add(new CodeForge.Domain.Entities.Enrollment { UserId = SeedIds.Learner, CourseId = SeedIds.CppCourse });
+        await db.SaveChangesAsync(ct);
         var lessons = new LessonService(db, FakeCurrentUser.Learner);
         Assert.False((await lessons.GetAsync(SeedIds.CppLesson1, ct)).IsCompleted);
 

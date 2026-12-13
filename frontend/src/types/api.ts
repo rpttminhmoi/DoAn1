@@ -117,6 +117,8 @@ export interface ProblemSummary {
   tags: string[];
   isPublic: boolean;
   isSolved: boolean;
+  courseSlug?: string | null;
+  courseTitle?: string | null;
 }
 
 export interface LinkedCourseLessonContext {

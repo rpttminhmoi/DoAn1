@@ -1,24 +1,51 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
-import { CheckCircle2, Circle, Clock, Cpu, Search, Tag } from 'lucide-react';
+import { BookOpen, CheckCircle2, Circle, Clock, Cpu, Search, Tag } from 'lucide-react';
 import { apiClient, getUserErrorMessage } from '@/api/client';
+import { useAuth } from '@/context/AuthContext';
 import { Button, Card, DifficultyBadge, Input, Select } from '@/components/ui/primitives';
 import type { Difficulty } from '@/types/api';
 
-const POPULAR_TAGS = ['Nhập xuất', 'Số học', 'Rẽ nhánh', 'Mảng', 'Chuỗi', 'Hai con trỏ'];
+const POPULAR_TAGS = [
+  'Cơ bản',
+  'Nhập xuất',
+  'Rẽ nhánh',
+  'Số học',
+  'Mảng',
+  'Chuỗi',
+  'Sắp xếp',
+  'Tham lam',
+  'Hai con trỏ',
+  'Tìm kiếm nhị phân',
+  'Mảng cộng dồn',
+  'Mảng hiệu',
+  'Mảng 2 chiều',
+  'Bảng băm',
+  'Cấu trúc dữ liệu',
+  'Quy hoạch động',
+  'Mô phỏng',
+  'HSG Tin học',
+];
 
 export function ProblemsPage() {
+  const { user } = useAuth();
   const [search, setSearch] = useState('');
   const [difficulty, setDifficulty] = useState<Difficulty | ''>('');
+  const [course, setCourse] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'solved' | 'unsolved'>('all');
   const [tag, setTag] = useState('');
   const [page, setPage] = useState(1);
 
+  const { data: courses = [] } = useQuery({
+    queryKey: ['courses'],
+    queryFn: () => apiClient.getCourses(),
+  });
+
   const { data, isLoading, error, isFetching, refetch } = useQuery({
-    queryKey: ['problems', { search, difficulty, statusFilter, tag, page }],
+    queryKey: ['problems', { search, difficulty, course, statusFilter, tag, page }],
     queryFn: () =>
-      apiClient.getProblems({ search, difficulty, status: statusFilter, tag, page, pageSize: 12 }),
+      apiClient.getProblems({ search, difficulty, course, status: statusFilter, tag, page, pageSize: 12 }),
   });
 
   const totalPages = data ? Math.max(1, Math.ceil(data.total / data.pageSize)) : 1;
@@ -58,6 +85,21 @@ export function ProblemsPage() {
             <option value="Easy">Dễ (Easy)</option>
             <option value="Medium">Trung bình (Medium)</option>
             <option value="Hard">Khó (Hard)</option>
+          </Select>
+          <Select
+            className="w-56"
+            value={course}
+            onChange={(e) => {
+              setCourse(e.target.value);
+              setPage(1);
+            }}
+          >
+            <option value="">Mọi khóa học</option>
+            {courses.map((c) => (
+              <option key={c.slug} value={c.slug}>
+                {c.title}
+              </option>
+            ))}
           </Select>
           <Select
             className="w-40"
@@ -109,6 +151,17 @@ export function ProblemsPage() {
           </button>
         ))}
       </div>
+
+      {!user && (
+        <Card className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 bg-indigo-50/70 dark:bg-indigo-950/30 border-indigo-200 dark:border-indigo-900">
+          <span className="text-xs sm:text-sm text-slate-700 dark:text-slate-300">
+            Đăng nhập để xem chi tiết đề bài, chạy thử và nộp bài chấm tự động.
+          </span>
+          <Link to="/login" state={{ from: '/problems' }}>
+            <Button size="sm">Đăng nhập</Button>
+          </Link>
+        </Card>
+      )}
 
       <Card className="overflow-hidden">
         <div className="overflow-x-auto">
@@ -171,6 +224,17 @@ export function ProblemsPage() {
                       <Link to={`/problems/${p.code}`} className="hover:text-indigo-600 dark:hover:text-indigo-400">
                         {p.title}
                       </Link>
+                      {p.courseSlug && p.courseTitle && (
+                        <div className="mt-1">
+                          <Link
+                            to={`/courses/${p.courseSlug}`}
+                            className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
+                          >
+                            <BookOpen className="w-3 h-3" />
+                            {p.courseTitle}
+                          </Link>
+                        </div>
+                      )}
                     </td>
                     <td className="px-4 py-3.5">
                       <div className="flex flex-wrap gap-1.5">

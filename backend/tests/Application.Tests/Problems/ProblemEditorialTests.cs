@@ -73,6 +73,7 @@ public class ProblemEditorialTests
     public async Task GetEditorial_ThrowsNotFound_WhenProblemHasNoEditorial_EvenForAdmin()
     {
         await using var db = await TestDb.CreateSeededAsync();
+        await SetEditorialAsync(db, EvenOddProblem, null);
         var ct = CancellationToken.None;
 
         var error = await Assert.ThrowsAsync<NotFoundException>(() =>
@@ -88,6 +89,7 @@ public class ProblemEditorialTests
     public async Task HasEditorial_MatchesEditorialEndpoint()
     {
         await using var db = await TestDb.CreateSeededAsync();
+        await SetEditorialAsync(db, EvenOddProblem, null);
         var service = new ProblemService(db, FakeCurrentUser.Admin);
         var ct = CancellationToken.None;
 

@@ -10,6 +10,7 @@ public static class ErrorMessages
     public const string NoPermission = "Bạn không có quyền thực hiện thao tác này.";
 
     public const string CourseNotFound = "Không tìm thấy khóa học.";
+    public const string CourseNotEnrolled = "Bạn cần đăng ký khóa học trước khi học bài này.";
     public const string LessonNotFound = "Không tìm thấy bài học.";
     public const string ProblemNotFound = "Không tìm thấy bài tập.";
 

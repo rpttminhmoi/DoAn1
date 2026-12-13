@@ -12,8 +12,11 @@ import {
   ArrowRight,
   BookOpen,
   CheckCircle2,
+  ChevronDown,
   ChevronLeft,
+  ChevronUp,
   Clock,
+  Code2,
   Cpu,
   FileText,
   History,
@@ -25,6 +28,7 @@ import {
   Play,
   RotateCcw,
   Send,
+  ShieldAlert,
   Sparkles,
   Terminal,
   Trash2,
@@ -56,6 +60,7 @@ const LANG_OPTIONS: Array<{ value: ProgrammingLanguage; label: string; monaco: s
   { value: 'java', label: 'Java 21 (Temurin)', monaco: 'java' },
 ];
 const SUBMISSION_WAIT_MS = 60_000;
+const HSG_ANTI_COPY_COURSE_SLUG = 'luyen-thi-hsg-tin-hoc';
 
 export function ProblemDetailPage() {
   const { code = '' } = useParams();
@@ -80,6 +85,8 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
   const [submissionWaitExpired, setSubmissionWaitExpired] = useState(false);
   const [actionError, setActionError] = useState<string | null>(null);
   const [editorExpanded, setEditorExpanded] = useState<boolean>(false);
+  const [showSampleCode, setShowSampleCode] = useState<boolean>(false);
+  const [antiCopyNotice, setAntiCopyNotice] = useState<string | null>(null);
 
   // P2 State: Discussion & AI Hint
   const [newComment, setNewComment] = useState<string>('');
@@ -99,16 +106,6 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
     const saved = localStorage.getItem(draftKey);
     if (saved !== null) {
       setSourceCode(saved);
-    } else if (code.toUpperCase() === 'HELLO') {
-      setSourceCode(
-        language === 'c'
-          ? '#include <stdio.h>\n\nint main(void) {\n    puts("Hello, CodeForge!");\n    return 0;\n}\n'
-          : language === 'cpp'
-          ? `#include <iostream>\nusing namespace std;\n\nint main() {\n    cout << "Hello, CodeForge!\\n";\n    return 0;\n}\n`
-          : language === 'python'
-          ? `print("Hello, CodeForge!")\n`
-          : `public class Main {\n    public static void main(String[] args) {\n        System.out.println("Hello, CodeForge!");\n    }\n}\n`
-      );
     } else {
       setSourceCode(STARTER_CODE[language]);
     }
@@ -324,8 +321,14 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
 
   const monacoLang = LANG_OPTIONS.find((l) => l.value === language)?.monaco ?? 'cpp';
   const runResult = runMutation.data;
+  const sampleSplit = problem.statementMarkdown.split(/\r?\n(?=## Code mẫu\b)/);
+  const mainStatementMarkdown = sampleSplit[0];
+  const sampleCodeMarkdown = sampleSplit.length > 1 ? sampleSplit.slice(1).join('\n') : '';
 
   const ctx = problem.linkedLessonContext;
+  const isHsgCourseProblem =
+    ctx?.courseSlug === HSG_ANTI_COPY_COURSE_SLUG || problem.tags.includes('HSG Tin học');
+  const isAntiCopyEnabled = Boolean(isHsgCourseProblem && user?.role === 'Learner');
   const isProblemOrLessonDone =
     problem.isSolved ||
     Boolean(ctx?.isLessonCompleted) ||
@@ -508,7 +511,66 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
             {/* TAB CONTENT 1: STATEMENT */}
             {leftTab === 'statement' && (
               <>
-                <MarkdownRenderer content={problem.statementMarkdown} />
+                <MarkdownRenderer content={mainStatementMarkdown} />
+
+                {sampleCodeMarkdown && (
+                  <div className="rounded-xl border border-indigo-200/80 dark:border-indigo-900/70 bg-indigo-50/40 dark:bg-indigo-950/20 overflow-hidden">
+                    <button
+                      type="button"
+                      aria-expanded={showSampleCode}
+                      onClick={() => setShowSampleCode((v) => !v)}
+                      className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left text-xs sm:text-sm font-semibold text-indigo-700 dark:text-indigo-300 hover:bg-indigo-100/60 dark:hover:bg-indigo-950/40 transition-colors"
+                    >
+                      <span className="inline-flex items-center gap-2">
+                        <Code2 className="w-4 h-4 shrink-0" />
+                        {showSampleCode ? 'Ẩn code mẫu tham khảo' : 'Xem code mẫu tham khảo & giải thích chi tiết'}
+                      </span>
+                      {showSampleCode ? (
+                        <ChevronUp className="w-4 h-4 shrink-0" />
+                      ) : (
+                        <ChevronDown className="w-4 h-4 shrink-0" />
+                      )}
+                    </button>
+                    {!showSampleCode ? (
+                      <p className="px-4 pb-3 text-[11px] text-slate-500 dark:text-slate-400">
+                        {isAntiCopyEnabled
+                          ? 'Chế độ luyện thi HSG: đã khóa sao chép code mẫu để rèn kỹ năng tự viết code.'
+                          : 'Nên tự làm theo phần hướng dẫn ở trên trước; bấm để xem code mẫu và giải thích từng dòng khi cần đối chiếu.'}
+                      </p>
+                    ) : (
+                      <div
+                        className={cn(
+                          'px-4 pb-4 pt-2 border-t border-indigo-200/70 dark:border-indigo-900/60 bg-white/80 dark:bg-slate-950/40',
+                          isAntiCopyEnabled && 'select-none'
+                        )}
+                        onCopy={(e) => {
+                          if (!isAntiCopyEnabled) return;
+                          e.preventDefault();
+                          setAntiCopyNotice(
+                            'Khóa Luyện thi HSG không cho phép sao chép code mẫu tham khảo. Hãy đọc hiểu và tự gõ lại code!'
+                          );
+                        }}
+                        onCut={(e) => {
+                          if (isAntiCopyEnabled) e.preventDefault();
+                        }}
+                        onContextMenu={(e) => {
+                          if (isAntiCopyEnabled) e.preventDefault();
+                        }}
+                        onDragStart={(e) => {
+                          if (isAntiCopyEnabled) e.preventDefault();
+                        }}
+                      >
+                        {isAntiCopyEnabled && (
+                          <div className="mb-2 flex items-center gap-1.5 rounded-lg border border-amber-200 dark:border-amber-900/70 bg-amber-50/80 dark:bg-amber-950/30 px-2.5 py-1.5 text-[11px] font-medium text-amber-800 dark:text-amber-200">
+                            <ShieldAlert className="w-3.5 h-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+                            <span>Chế độ luyện thi HSG: chỉ xem để hiểu thuật toán, đã khóa sao chép code mẫu.</span>
+                          </div>
+                        )}
+                        <MarkdownRenderer content={sampleCodeMarkdown} disableCodeCopy={isAntiCopyEnabled} />
+                      </div>
+                    )}
+                  </div>
+                )}
 
                 {problem.sampleTestCases.length > 0 && (
                   <div className="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
@@ -806,12 +868,38 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
             </div>
 
             {/* Monaco Editor (Always Dark IDE Style, 100% Offline Ready) */}
+            {antiCopyNotice && (
+              <div
+                role="alert"
+                className="px-4 py-2 bg-amber-950/90 border-b border-amber-700/70 text-amber-200 text-xs flex items-center justify-between gap-2"
+              >
+                <span className="inline-flex items-center gap-2">
+                  <ShieldAlert className="w-4 h-4 shrink-0 text-amber-400" />
+                  {antiCopyNotice}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setAntiCopyNotice(null)}
+                  aria-label="Đóng cảnh báo chống sao chép"
+                  className="p-0.5 rounded hover:bg-amber-900/70 text-amber-300"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            )}
+
             <div className="h-[390px] bg-[#1e1e1e]">
               <CodeEditor
                 language={monacoLang}
                 value={sourceCode}
                 onChange={handleCodeChange}
                 fontSize={14}
+                disablePaste={isAntiCopyEnabled}
+                onBlockedPaste={() =>
+                  setAntiCopyNotice(
+                    'Khóa Luyện thi HSG không cho phép dán (Paste) hoặc kéo thả code vào trình soạn thảo. Hãy tự gõ lại lời giải theo cách hiểu của bạn!'
+                  )
+                }
               />
             </div>
 
@@ -823,6 +911,10 @@ function ProblemWorkspace({ code, lessonParam }: { code: string; lessonParam: st
                   <code className="text-amber-300">TLE</code>, <code className="text-amber-300">MLE</code>,{' '}
                   <code className="text-amber-300">RE</code>, <code className="text-amber-300">CE</code>) để mô phỏng mọi
                   trạng thái!
+                </span>
+              ) : isAntiCopyEnabled ? (
+                <span className="text-amber-300/90">
+                  Chế độ luyện thi HSG: đã bật chống sao chép/dán &amp; kiểm tra trùng code mẫu.
                 </span>
               ) : (
                 <span>Code tự động lưu nháp trên trình duyệt theo từng bài tập &amp; ngôn ngữ.</span>

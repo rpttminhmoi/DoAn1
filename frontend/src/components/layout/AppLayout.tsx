@@ -23,7 +23,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/context/AuthContext';
 import { useTheme } from '@/context/ThemeContext';
-import { isMockMode, setApiMode, setStoredToken } from '@/api/client';
+import { canSwitchApiMode, isMockMode, setApiMode, setStoredToken } from '@/api/client';
 import { resetMockDb } from '@/api/mockEngine';
 import { Button, RoleBadge } from '@/components/ui/primitives';
 import { cn } from '@/lib/utils';
@@ -33,6 +33,7 @@ export function AppLayout() {
   const { theme, toggleTheme } = useTheme();
   const navigate = useNavigate();
   const mock = isMockMode();
+  const allowApiSwitch = canSwitchApiMode();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   const canManage = user?.role === 'Author' || user?.role === 'Admin';
@@ -109,21 +110,23 @@ export function AppLayout() {
           </div>
 
           <div className="flex items-center gap-2">
-            <button
-              onClick={handleToggleApiMode}
-              title="Bấm để chuyển đổi giữa Mock API (chạy độc lập) và Live API (.NET Backend)"
-              className={cn(
-                'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors',
-                mock
-                  ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
-                  : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
-              )}
-            >
-              <Database className="w-3.5 h-3.5" />
-              {mock ? 'Mock API' : 'Live API'}
-            </button>
+            {allowApiSwitch && (
+              <button
+                onClick={handleToggleApiMode}
+                title="Bấm để chuyển đổi giữa Mock API (chạy độc lập) và Live API (.NET Backend)"
+                className={cn(
+                  'hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium border transition-colors',
+                  mock
+                    ? 'bg-amber-50 text-amber-800 border-amber-200 dark:bg-amber-950/50 dark:text-amber-300 dark:border-amber-800'
+                    : 'bg-emerald-50 text-emerald-800 border-emerald-200 dark:bg-emerald-950/50 dark:text-emerald-300 dark:border-emerald-800'
+                )}
+              >
+                <Database className="w-3.5 h-3.5" />
+                {mock ? 'Mock API' : 'Live API'}
+              </button>
+            )}
 
-            {mock && (
+            {allowApiSwitch && mock && (
               <button
                 onClick={handleResetDemo}
                 title="Khôi phục dữ liệu mẫu ban đầu"
@@ -232,7 +235,7 @@ export function AppLayout() {
                 Đăng ký
               </NavLink>
             )}
-            {mock && (
+            {allowApiSwitch && mock && (
               <button
                 type="button"
                 onClick={handleResetDemo}

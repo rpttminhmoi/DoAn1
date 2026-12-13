@@ -29,3 +29,4 @@ appsettings.*.local.json
 *.pem
 *.pfx
 **/logs/
+tools/

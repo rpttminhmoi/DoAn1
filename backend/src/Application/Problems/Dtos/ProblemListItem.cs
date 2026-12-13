@@ -16,4 +16,6 @@ public record ProblemListItem
     public IReadOnlyList<string> Tags { get; init; } = [];
     public bool IsPublic { get; init; }
     public bool IsSolved { get; init; }
+    public string? CourseSlug { get; init; }
+    public string? CourseTitle { get; init; }
 }

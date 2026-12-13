@@ -9,6 +9,15 @@ namespace CodeForge.Application.Tests.Problems;
 public class ProblemServiceTests
 {
     [Fact]
+    public async Task GetByCode_ThrowsUnauthorized_ForGuest()
+    {
+        await using var db = await TestDb.CreateSeededAsync();
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() =>
+            new ProblemService(db, FakeCurrentUser.Guest).GetByCodeAsync("SUM2", null, CancellationToken.None));
+    }
+
+    [Fact]
     public async Task GetByCode_ReturnsOnlySampleTestCases()
     {
         await using var db = await TestDb.CreateSeededAsync();
@@ -71,5 +80,25 @@ public class ProblemServiceTests
         Assert.True(solved.Items[0].IsSolved);
         Assert.Equal(6, unsolved.Total);
         Assert.Equal(2, unsolved.Items.Count);
+    }
+
+    [Fact]
+    public async Task GetPublic_FiltersByCourseSlugAndReturnsCourseInfo()
+    {
+        await using var db = await TestDb.CreateSeededAsync();
+        var service = new ProblemService(db, FakeCurrentUser.Guest);
+
+        var cppCourseProblems = await service.GetPublicAsync(new ProblemQuery { Course = "cpp-co-ban" }, CancellationToken.None);
+        var draftCourseProblems = await service.GetPublicAsync(new ProblemQuery { Course = "cau-truc-du-lieu-nang-cao" }, CancellationToken.None);
+        var allProblems = await service.GetPublicAsync(new ProblemQuery { PageSize = 20 }, CancellationToken.None);
+
+        Assert.NotEmpty(cppCourseProblems.Items);
+        Assert.All(cppCourseProblems.Items, p =>
+        {
+            Assert.Equal("cpp-co-ban", p.CourseSlug);
+            Assert.False(string.IsNullOrWhiteSpace(p.CourseTitle));
+        });
+        Assert.Equal(0, draftCourseProblems.Total);
+        Assert.Contains(allProblems.Items, p => p.CourseSlug == "cpp-co-ban" && !string.IsNullOrWhiteSpace(p.CourseTitle));
     }
 }

@@ -8,6 +8,7 @@ public class ProblemQuery : PageQuery
 {
     public Difficulty? Difficulty { get; set; }
     public string? Tag { get; set; }
+    public string? Course { get; set; }
 
     /// <summary>"solved", "unsolved", or anything else for all.</summary>
     public string? Status { get; set; }

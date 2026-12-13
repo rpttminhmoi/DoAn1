@@ -151,10 +151,14 @@ describe('CodeForge API, Security RBAC & Judge Engine Suite', () => {
     it('tracks course enrollment and exposes learner progress to course Author (F19)', async () => {
       const learner = await apiClient.login('learner@bkcode.vn', 'Learner@123');
       setStoredToken(learner.accessToken);
+      await expect(apiClient.getLesson('l-py-1')).rejects.toMatchObject({ status: 403 });
+      await expect(apiClient.completeLesson('l-py-1')).rejects.toMatchObject({ status: 403 });
+
       await apiClient.enrollCourse('python-co-ban');
 
       const pyCourse = await apiClient.getCourseBySlug('python-co-ban');
       expect(pyCourse.isEnrolled).toBe(true);
+      await expect(apiClient.getLesson('l-py-1')).resolves.toMatchObject({ id: 'l-py-1' });
 
       const author = await apiClient.login('author@bkcode.vn', 'Author@123');
       setStoredToken(author.accessToken);
@@ -166,6 +170,11 @@ describe('CodeForge API, Security RBAC & Judge Engine Suite', () => {
   // ==================== F3–F6: PROBLEMS, RUN & ASYNC SUBMIT VERDICTS ====================
   describe('F3–F6: Problems, Hidden Test Protection, Run & Async Submit Verdicts', () => {
     it('exposes only Sample TestCases to Learners, keeping hidden tests secret', async () => {
+      await expect(apiClient.getProblemByCode('SUM2')).rejects.toMatchObject({ status: 401 });
+
+      const learner = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+      setStoredToken(learner.accessToken);
+
       const sum2 = await apiClient.getProblemByCode('SUM2');
       expect(sum2.sampleTestCases.length).toBe(2);
       expect(sum2.sampleTestCases.every((tc) => tc.isSample)).toBe(true);

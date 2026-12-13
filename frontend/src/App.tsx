@@ -69,7 +69,14 @@ export default function App() {
                   }
                 />
                 <Route path="/problems" element={<ProblemsPage />} />
-                <Route path="/problems/:code" element={<ProblemDetailPage />} />
+                <Route
+                  path="/problems/:code"
+                  element={
+                    <ProtectedRoute>
+                      <ProblemDetailPage />
+                    </ProtectedRoute>
+                  }
+                />
                 <Route
                   path="/submissions"
                   element={

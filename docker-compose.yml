@@ -1,4 +1,4 @@
-name: codeforge-demo
+name: codeforge-doan11
 
 services:
   postgres:

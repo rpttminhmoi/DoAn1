@@ -27,6 +27,15 @@ public class ProblemService(IAppDbContext db, ICurrentUser currentUser)
             problems = problems.Where(p => p.Tags.Contains(tag));
         }
 
+        if (!string.IsNullOrWhiteSpace(query.Course))
+        {
+            var courseSlug = query.Course.Trim().ToLower();
+            problems = problems.Where(p => db.Lessons.Any(l =>
+                l.ProblemId == p.Id &&
+                l.Chapter.Course.Status == CourseStatus.Published &&
+                l.Chapter.Course.Slug.ToLower() == courseSlug));
+        }
+
         if (!string.IsNullOrWhiteSpace(query.Search))
         {
             var search = query.Search.Trim().ToLower();
@@ -62,7 +71,29 @@ public class ProblemService(IAppDbContext db, ICurrentUser currentUser)
             })
             .ToListAsync(ct);
 
-        return new PagedResult<ProblemListItem>(items, total, page, pageSize);
+        var itemIds = items.Select(i => i.Id).ToList();
+        var linkedCourses = await db.Lessons.AsNoTracking()
+            .Where(l => l.ProblemId != null && itemIds.Contains(l.ProblemId.Value) && l.Chapter.Course.Status == CourseStatus.Published)
+            .OrderBy(l => l.Chapter.Course.OrderIndex).ThenBy(l => l.Chapter.OrderIndex).ThenBy(l => l.OrderIndex)
+            .Select(l => new
+            {
+                ProblemId = l.ProblemId!.Value,
+                CourseSlug = l.Chapter.Course.Slug,
+                CourseTitle = l.Chapter.Course.Title,
+            })
+            .ToListAsync(ct);
+
+        var courseByProblemId = linkedCourses
+            .GroupBy(x => x.ProblemId)
+            .ToDictionary(g => g.Key, g => g.First());
+
+        var enrichedItems = items
+            .Select(item => courseByProblemId.TryGetValue(item.Id, out var c)
+                ? item with { CourseSlug = c.CourseSlug, CourseTitle = c.CourseTitle }
+                : item)
+            .ToList();
+
+        return new PagedResult<ProblemListItem>(enrichedItems, total, page, pageSize);
     }
 
     /// <summary>
@@ -71,8 +102,9 @@ public class ProblemService(IAppDbContext db, ICurrentUser currentUser)
     /// </summary>
     public async Task<ProblemDetailResponse> GetByCodeAsync(string code, Guid? lessonId, CancellationToken ct)
     {
+        var userId = currentUser.Id ?? throw new UnauthorizedException(ErrorMessages.NotLoggedIn);
         var normalizedCode = code.Trim().ToUpperInvariant();
-        var solvedIds = CourseOutline.SolvedProblemIds(db, currentUser.Id);
+        var solvedIds = CourseOutline.SolvedProblemIds(db, userId);
 
         var problem = await db.Problems.AsNoTracking()
             .Where(p => p.Code.ToUpper() == normalizedCode)

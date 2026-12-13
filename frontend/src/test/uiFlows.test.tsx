@@ -1,5 +1,5 @@
 import { describe, expect, it, beforeEach, vi } from 'vitest';
-import { render, screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import App from '@/App';
 import { MarkdownRenderer } from '@/components/MarkdownRenderer';
@@ -87,7 +87,7 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
     // Run code with default sample input (3 5 -> 8)
     const runBtn = screen.getByRole('button', { name: /Chạy thử \(Run\)/i });
     await user.click(runBtn);
-    expect(await screen.findByText('8', { exact: false })).toBeInTheDocument();
+    expect(await screen.findByText(/Khớp hoàn toàn Ví dụ mẫu #1/i)).toBeInTheDocument();
 
     // Visit Submissions -> verify own submission has "Xem code" and others show "Đã khóa"
     await user.click(screen.getAllByText('Lịch sử nộp')[0]);
@@ -111,6 +111,12 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
     try {
       render(<App />);
       await screen.findByTitle('Đăng xuất');
+      const editor = await screen.findByTestId('code-editor');
+      fireEvent.change(editor, {
+        target: {
+          value: '#include <iostream>\nint main(){ long long a, b; std::cin >> a >> b; std::cout << a + b; return 0; }',
+        },
+      });
       await user.click(await screen.findByRole('button', { name: /Nộp bài \(Submit\)/i }));
       const retry = await screen.findByRole(
         'button',
@@ -333,5 +339,161 @@ describe('CodeForge Full UI & Routing Integration Suite', () => {
       profileSpy.mockRestore();
       boardSpy.mockRestore();
     }
+  });
+
+  it('redirects guests away from problem detail page to login', async () => {
+    window.history.pushState({}, '', '/problems/HELLO');
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /Đăng nhập vào CodeForge/i })).toBeInTheDocument();
+    expect(screen.queryByText(/Xin chào thế giới lập trình/i)).not.toBeInTheDocument();
+  });
+
+  it('requires enrolling in a course before showing Start Learning or opening lessons', async () => {
+    const user = userEvent.setup();
+    const { accessToken } = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+    setStoredToken(accessToken);
+
+    window.history.pushState({}, '', '/courses/python-co-ban');
+    render(<App />);
+
+    const enrollBtn = await screen.findByRole('button', { name: /Đăng ký khóa học/i });
+    expect(screen.queryByRole('button', { name: /Bắt đầu học ngay/i })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button', { name: /Cần đăng ký/i }).length).toBeGreaterThan(0);
+
+    await user.click(enrollBtn);
+
+    expect(await screen.findByRole('button', { name: /Bắt đầu học ngay/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Cần đăng ký/i })).not.toBeInTheDocument();
+  });
+
+  it('loads clean starter templates without solution code when switching languages', async () => {
+    const user = userEvent.setup();
+    const { accessToken } = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+    setStoredToken(accessToken);
+
+    window.history.pushState({}, '', '/problems/SUM2');
+    const { unmount } = render(<App />);
+
+    const editor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
+    expect(editor.value).not.toContain('a + b');
+
+    const langSelect = screen.getByRole('combobox');
+    await user.selectOptions(langSelect, 'python');
+    expect((screen.getByTestId('code-editor') as HTMLTextAreaElement).value).not.toContain('a + b');
+
+    await user.selectOptions(langSelect, 'java');
+    expect((screen.getByTestId('code-editor') as HTMLTextAreaElement).value).not.toContain('a + b');
+    unmount();
+
+    window.history.pushState({}, '', '/problems/HELLO');
+    render(<App />);
+    const helloEditor = (await screen.findByTestId('code-editor')) as HTMLTextAreaElement;
+    expect(helloEditor.value).not.toContain('Hello, CodeForge!');
+  });
+
+  it('shows step-by-step instructions and toggles collapsible sample code on ProblemDetailPage', async () => {
+    const user = userEvent.setup();
+    const { accessToken } = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+    setStoredToken(accessToken);
+
+    window.history.pushState({}, '', '/problems/SUM2');
+    render(<App />);
+
+    expect(await screen.findByRole('heading', { name: /Hướng dẫn chi tiết từng bước/i })).toBeInTheDocument();
+    const toggleBtn = screen.getByRole('button', { name: /Xem code mẫu tham khảo & giải thích chi tiết/i });
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('heading', { name: /Giải thích chi tiết từng dòng code/i })).not.toBeInTheDocument();
+
+    await user.click(toggleBtn);
+    expect(toggleBtn).toHaveAttribute('aria-expanded', 'true');
+    expect(await screen.findByRole('heading', { name: /Giải thích chi tiết từng dòng code/i })).toBeInTheDocument();
+  });
+
+  it('hides code copy button and applies select-none when MarkdownRenderer disableCodeCopy is enabled', () => {
+    const { container } = render(<MarkdownRenderer content={'```cpp\nint x = 1;\n```'} disableCodeCopy />);
+    expect(screen.queryByTitle('Sao chép đoạn code')).not.toBeInTheDocument();
+    expect(container.querySelector('pre')).toHaveClass('select-none');
+  });
+
+  it('blocks sample copy and editor paste on HSG course problems while allowing paste on normal courses', async () => {
+    const user = userEvent.setup();
+    const { accessToken } = await apiClient.login('learner@bkcode.vn', 'Learner@123');
+    setStoredToken(accessToken);
+
+    const hsgProblemSpy = vi.spyOn(apiClient, 'getProblemByCode').mockResolvedValue({
+      id: 'hsg-eggs-id',
+      ownerId: 'author-id',
+      ownerName: 'Author',
+      code: 'EGGS',
+      title: 'Đóng hộp trứng',
+      statementMarkdown: [
+        '## Đề bài',
+        'Tính tổng số trứng.',
+        '',
+        '## Code mẫu C++17 tham khảo',
+        '```cpp',
+        'long long n; cin >> n; cout << n * 12;',
+        '```',
+      ].join('\n'),
+      difficulty: 'Easy',
+      timeLimitMs: 1000,
+      memoryLimitKb: 262144,
+      tags: ['Số học cơ bản', 'HSG Tin học'],
+      isPublic: true,
+      isSolved: false,
+      sampleTestCases: [
+        { id: 'tc-1', problemId: 'hsg-eggs-id', input: '2', expectedOutput: '24', isSample: true, orderIndex: 1 },
+      ],
+      linkedLessonContext: {
+        lessonId: 'hsg-lesson-1',
+        lessonTitle: 'Bài 1: Nhập xuất & Số học',
+        lessonPosition: 1,
+        totalCourseLessons: 65,
+        courseId: 'hsg-course-id',
+        courseTitle: 'Luyện thi Học sinh giỏi Tin học & Thuật toán',
+        courseSlug: 'luyen-thi-hsg-tin-hoc',
+        isLessonCompleted: false,
+        prevLessonId: null,
+        prevLessonTitle: null,
+        nextLessonId: null,
+        nextLessonTitle: null,
+      },
+    });
+
+    try {
+      window.history.pushState({}, '', '/problems/EGGS');
+      const { unmount } = render(<App />);
+
+      const toggleBtn = await screen.findByRole('button', { name: /Xem code mẫu tham khảo & giải thích chi tiết/i });
+      expect(screen.getByText(/đã khóa sao chép code mẫu/i)).toBeInTheDocument();
+      await user.click(toggleBtn);
+
+      expect(screen.queryByTitle('Sao chép đoạn code')).not.toBeInTheDocument();
+      const samplePre = screen.getByText(/long long n; cin >> n;/).closest('pre');
+      expect(samplePre).not.toBeNull();
+      expect(samplePre).toHaveClass('select-none');
+
+      const copyPrevented = !fireEvent.copy(samplePre!);
+      expect(copyPrevented).toBe(true);
+      expect(await screen.findByRole('alert')).toHaveTextContent(/không cho phép sao chép code mẫu/i);
+
+      const hsgEditor = screen.getByTestId('code-editor');
+      const pasteEvent = new Event('paste', { bubbles: true, cancelable: true });
+      hsgEditor.dispatchEvent(pasteEvent);
+      expect(pasteEvent.defaultPrevented).toBe(true);
+      expect(await screen.findByRole('alert')).toHaveTextContent(/không cho phép dán \(Paste\)/i);
+      unmount();
+    } finally {
+      hsgProblemSpy.mockRestore();
+    }
+
+    window.history.pushState({}, '', '/problems/SUM2');
+    render(<App />);
+    const sum2Editor = await screen.findByTestId('code-editor');
+    const normalPasteEvent = new Event('paste', { bubbles: true, cancelable: true });
+    sum2Editor.dispatchEvent(normalPasteEvent);
+    expect(normalPasteEvent.defaultPrevented).toBe(false);
+    expect(screen.queryByText(/không cho phép dán \(Paste\)/i)).not.toBeInTheDocument();
   });
 });

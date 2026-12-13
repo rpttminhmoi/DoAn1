@@ -72,7 +72,12 @@ export function setStoredToken(token: string | null): void {
   }
 }
 
+export function canSwitchApiMode(): boolean {
+  return import.meta.env.DEV || import.meta.env.VITE_USE_MOCK === 'true';
+}
+
 export function isMockMode(): boolean {
+  if (!canSwitchApiMode()) return false;
   const override = localStorage.getItem(MODE_STORAGE_KEY);
   if (override === 'mock') return true;
   if (override === 'live') return false;
@@ -80,6 +85,7 @@ export function isMockMode(): boolean {
 }
 
 export function setApiMode(mode: 'mock' | 'live'): void {
+  if (!canSwitchApiMode()) return;
   localStorage.setItem(MODE_STORAGE_KEY, mode);
 }
 
@@ -238,6 +244,7 @@ export const apiClient = {
   getProblems(params: {
     difficulty?: Difficulty | '';
     tag?: string;
+    course?: string;
     status?: 'all' | 'solved' | 'unsolved';
     search?: string;
     page?: number;
@@ -247,6 +254,7 @@ export const apiClient = {
     const qs = new URLSearchParams();
     if (params.difficulty) qs.set('difficulty', params.difficulty);
     if (params.tag) qs.set('tag', params.tag);
+    if (params.course) qs.set('course', params.course);
     if (params.status && params.status !== 'all') qs.set('status', params.status);
     if (params.search) qs.set('search', params.search);
     if (params.page) qs.set('page', String(params.page));

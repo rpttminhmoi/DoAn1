@@ -10,6 +10,8 @@ namespace CodeForge.Application.Submissions;
 
 public class SubmissionService(IAppDbContext db, ICurrentUser user)
 {
+    public const string AntiCopyCourseSlug = "luyen-thi-hsg-tin-hoc";
+
     public async Task<PagedResult<SubmissionSummaryResponse>> ListAsync(SubmissionQuery query, CancellationToken ct)
     {
         var userId = user.Id ?? throw new UnauthorizedException(ErrorMessages.NotLoggedIn);
@@ -48,12 +50,31 @@ public class SubmissionService(IAppDbContext db, ICurrentUser user)
     {
         var userId = user.Id ?? throw new UnauthorizedException(ErrorMessages.NotLoggedIn);
         var problem = await db.Problems.AsNoTracking().Where(p => p.Id == request.ProblemId)
-            .Select(p => new { p.IsPublic, p.OwnerId, TestCount = p.TestCases.Count })
+            .Select(p => new
+            {
+                p.IsPublic,
+                p.OwnerId,
+                p.StatementMarkdown,
+                p.EditorialMarkdown,
+                TestCount = p.TestCases.Count,
+                IsAntiCopyCourse = db.Lessons.Any(l => l.ProblemId == p.Id && l.Chapter.Course.Slug == AntiCopyCourseSlug),
+            })
             .SingleOrDefaultAsync(ct);
         if (problem is null || (!problem.IsPublic && !user.CanEdit(problem.OwnerId)))
             throw new NotFoundException(ErrorMessages.ProblemNotFound);
         if (problem.TestCount == 0)
             throw new BadRequestException("Bài tập chưa có bộ test để chấm.");
+
+        if (problem.IsAntiCopyCourse
+            && !user.CanEdit(problem.OwnerId)
+            && SampleCodeSimilarityChecker.IsTooSimilarToSample(
+                request.SourceCode,
+                problem.StatementMarkdown,
+                problem.EditorialMarkdown))
+        {
+            throw new BadRequestException(
+                "Bài nộp quá giống code mẫu tham khảo của khóa Luyện thi HSG. Hãy tự viết lại lời giải theo cách hiểu của bạn (không sao chép code mẫu).");
+        }
 
         var submission = new Submission
         {

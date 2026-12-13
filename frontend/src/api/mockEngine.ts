@@ -170,6 +170,17 @@ function requireAccessibleLesson(db: MockDbState, lessonId: string, user: Stored
     throw new ApiError(403, 'Không đủ quyền', 'Khóa học chứa bài học này chưa được xuất bản.');
   }
 
+  const isEnrolled = (db.enrollments ?? []).some(
+    (e) => e.userId === user.id && e.courseId === course.id
+  );
+  if (!canEdit && !isEnrolled) {
+    throw new ApiError(
+      403,
+      'Chưa đăng ký khóa học',
+      'Bạn cần đăng ký khóa học trước khi học bài này.'
+    );
+  }
+
   const flatLessons = db.chapters
     .filter((item) => item.courseId === course.id)
     .sort((a, b) => a.orderIndex - b.orderIndex)
@@ -531,6 +542,7 @@ export const mockApi = {
     params: {
       difficulty?: Difficulty | '';
       tag?: string;
+      course?: string;
       status?: 'all' | 'solved' | 'unsolved';
       search?: string;
       page?: number;
@@ -545,12 +557,39 @@ export const mockApi = {
     const page = params.page ?? 1;
     const pageSize = params.pageSize ?? 12;
 
+    const courseByProblemId = new Map<string, { slug: string; title: string }>();
+    const publishedCourses = db.courses
+      .filter((c) => c.status === 'Published')
+      .slice()
+      .sort((a, b) => a.orderIndex - b.orderIndex);
+    for (const c of publishedCourses) {
+      const chapters = db.chapters
+        .filter((ch) => ch.courseId === c.id)
+        .slice()
+        .sort((a, b) => a.orderIndex - b.orderIndex);
+      for (const ch of chapters) {
+        const lessons = db.lessons
+          .filter((l) => l.chapterId === ch.id && l.problemId)
+          .slice()
+          .sort((a, b) => a.orderIndex - b.orderIndex);
+        for (const l of lessons) {
+          if (l.problemId && !courseByProblemId.has(l.problemId)) {
+            courseByProblemId.set(l.problemId, { slug: c.slug, title: c.title });
+          }
+        }
+      }
+    }
+
     let filtered = db.problems.filter((p) => p.isPublic);
     if (params.difficulty) {
       filtered = filtered.filter((p) => p.difficulty === params.difficulty);
     }
     if (params.tag) {
       filtered = filtered.filter((p) => p.tags.some((t) => t.toLowerCase() === params.tag!.toLowerCase()));
+    }
+    if (params.course) {
+      const targetSlug = params.course.trim().toLowerCase();
+      filtered = filtered.filter((p) => courseByProblemId.get(p.id)?.slug.toLowerCase() === targetSlug);
     }
     if (params.search?.trim()) {
       const q = params.search.trim().toLowerCase();
@@ -561,6 +600,7 @@ export const mockApi = {
 
     const mapped = filtered.map((p) => {
       const owner = db.users.find((u) => u.id === p.ownerId);
+      const linkedCourse = courseByProblemId.get(p.id);
       const isSolved = user
         ? db.submissions.some(
             (s) => s.userId === user.id && s.problemId === p.id && s.status === 'Done' && s.verdict === 'AC'
@@ -578,6 +618,8 @@ export const mockApi = {
         tags: p.tags,
         isPublic: p.isPublic,
         isSolved,
+        courseSlug: linkedCourse?.slug ?? null,
+        courseTitle: linkedCourse?.title ?? null,
       };
     });
 
@@ -602,7 +644,7 @@ export const mockApi = {
     await delay(140);
     const db = loadDb();
     syncSubmissionState(db);
-    const user = getCurrentUser(db, token);
+    const user = requireUser(db, token);
     const prob = db.problems.find((p) => p.code.toUpperCase() === code.toUpperCase());
     if (!prob) {
       throw new ApiError(404, 'Không tìm thấy bài tập', `Mã bài tập "${code}" không tồn tại.`);

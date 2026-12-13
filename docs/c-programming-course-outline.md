@@ -69,8 +69,10 @@
 
 ## Thực hành trên hệ thống
 
-Mỗi bài học có một bài thực hành tương ứng, từ `CBASE01` đến `CBASE20`. Trong trang bài học, chọn **Làm bài** để mở đề và trình soạn thảo C17. **Chạy thử** dùng đầu vào đang hiển thị và cho phép thay bằng dữ liệu tự chọn. **Nộp bài** chấm cả ví dụ mẫu lẫn các ca ẩn. Khi đạt AC, hệ thống ghi nhận hoàn thành bài học.
+Khóa học gồm 7 chương với 32 bài học và 32 bài thực hành C17 (`CBASE01`–`CBASE20` cùng các bài mở rộng mức cơ bản/nâng nhẹ và bộ bài ôn tập cuối mỗi chương `CREV01`–`CREV06`): mỗi chủ đề chính có bài thực hành mức rất dễ gắn ngay dưới phần lý thuyết và bài nâng nhẹ ngay sau đó, kết thúc mỗi chương có một bài ôn tập tổng hợp kiến thức chương đó.
 
-Bài 16 và 17 đưa nội dung tệp qua đầu vào chuẩn. Người học cũng có thể chuyển hướng từ tệp khi chạy trên máy. Bài 18 chấm số lần va chạm băm, bài 19 chấm đường tìm kiếm trên cây. Phần đồ họa là hoạt động tự luyện.
+Trong trang bài học, chọn **Mở trình soạn code** để xem đề bài, gợi ý tư duy và làm bài bằng trình soạn thảo C17. **Chạy thử** dùng đầu vào đang hiển thị và cho phép thay bằng dữ liệu tự chọn. **Nộp bài** chấm cả ví dụ mẫu lẫn các ca ẩn. Code mẫu C17 và giải thích từng dòng chỉ mở trong tab **Lời giải (Editorial)** sau khi nộp đạt `AC`. Khi đạt `AC`, hệ thống ghi nhận hoàn thành bài học.
 
-Trên cơ sở dữ liệu local đã khởi tạo bằng API Development, tệp SQL tạo khóa ở trạng thái xuất bản cùng 7 chương, 20 bài học, 20 bài thực hành và 103 ca chấm. Có thể chạy lại trên máy đã nhập khóa. [Tệp dữ liệu PostgreSQL](../backend/data/c-course-practice.sql) · [Lệnh nhập trên máy demo](../README.md#thử-một-luồng-học)
+Bài 16, 17 và `CREV06` đưa nội dung tệp qua đầu vào chuẩn. Người học cũng có thể chuyển hướng từ tệp khi chạy trên máy. Bài 18 chấm số lần va chạm băm, bài 19 chấm đường tìm kiếm trên cây. Phần đồ họa là hoạt động tự luyện.
+
+Trên cơ sở dữ liệu local đã khởi tạo bằng API Development, tệp SQL tạo khóa ở trạng thái xuất bản cùng 7 chương, 32 bài học, 32 bài thực hành và 164 ca chấm. Có thể chạy lại trên máy đã nhập khóa. [Tệp dữ liệu PostgreSQL](../backend/data/c-course-practice.sql) · [Lệnh nhập trên máy demo](../README.md#thử-một-luồng-học)

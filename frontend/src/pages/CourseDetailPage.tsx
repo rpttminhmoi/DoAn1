@@ -60,6 +60,8 @@ export function CourseDetailPage() {
   const currentTargetLesson = allLessons.find((l) => !l.isCompleted && !l.isLocked);
   const nextLesson = currentTargetLesson || allLessons[0];
   const isCourseFinished = allLessons.length > 0 && course.completedLessons === allLessons.length;
+  const canManageCourse = Boolean(user && (user.role === 'Admin' || user.id === course.ownerId));
+  const canAccessLessons = Boolean(user && (course.isEnrolled || canManageCourse));
 
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8 space-y-8">
@@ -113,62 +115,71 @@ export function CourseDetailPage() {
               </div>
             )}
 
-            {user && course.isEnrolled === false && (
+            {!user ? (
               <Button
-                variant="outline"
                 className="w-full"
-                disabled={enrollMutation.isPending}
-                onClick={() => enrollMutation.mutate()}
+                size="lg"
+                onClick={() => navigate('/login', { state: { from: `/courses/${course.slug}` } })}
               >
                 <UserCheck className="w-4 h-4" />
-                {enrollMutation.isPending ? 'Đang đăng ký...' : 'Đăng ký khóa học'}
+                Đăng nhập để đăng ký học
               </Button>
-            )}
-
-            {enrollMutation.error && (
-              <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
-                {getUserErrorMessage(
-                  enrollMutation.error,
-                  'Không thể đăng ký khóa học.',
-                  'Tính năng đăng ký khóa học chưa được bật trên Backend.'
-                )}
-              </p>
-            )}
-
-            {user && course.isEnrolled && !isCourseFinished && (
-              <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                <UserCheck className="w-3.5 h-3.5" /> Đã đăng ký khóa học
-              </div>
-            )}
-
-            {nextLesson ? (
-              <div className="space-y-1.5">
+            ) : !canAccessLessons ? (
+              <div className="space-y-2">
                 <Button
                   className="w-full"
                   size="lg"
-                  onClick={() => {
-                    if (!user) {
-                      navigate('/login', { state: { from: `/lessons/${nextLesson.id}` } });
-                    } else {
-                      navigate(`/lessons/${nextLesson.id}`);
-                    }
-                  }}
+                  disabled={enrollMutation.isPending}
+                  onClick={() => enrollMutation.mutate()}
                 >
-                  <PlayCircle className="w-4 h-4" />
-                  {isCourseFinished
-                    ? 'Ôn tập lại từ bài đầu'
-                    : course.completedLessons > 0
-                    ? 'Học tiếp bài đang dở'
-                    : 'Bắt đầu học ngay'}
+                  <UserCheck className="w-4 h-4" />
+                  {enrollMutation.isPending ? 'Đang đăng ký...' : 'Đăng ký khóa học'}
                 </Button>
-                {currentTargetLesson && (
-                  <p className="text-[11px] text-center text-slate-500 line-clamp-1">
-                    Tiếp theo: <b>{currentTargetLesson.title}</b>
+                {enrollMutation.error && (
+                  <p role="alert" className="text-xs text-rose-700 dark:text-rose-300">
+                    {getUserErrorMessage(
+                      enrollMutation.error,
+                      'Không thể đăng ký khóa học.',
+                      'Tính năng đăng ký khóa học chưa được bật trên Backend.'
+                    )}
                   </p>
                 )}
+                <p className="text-[11px] text-center text-slate-500">
+                  Đăng ký miễn phí để mở toàn bộ bài giảng và theo dõi tiến độ.
+                </p>
               </div>
             ) : (
-              <p className="text-xs text-center text-slate-400">Khóa học đang cập nhật bài giảng</p>
+              <>
+                {course.isEnrolled && !isCourseFinished && (
+                  <div className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
+                    <UserCheck className="w-3.5 h-3.5" /> Đã đăng ký khóa học
+                  </div>
+                )}
+
+                {nextLesson ? (
+                  <div className="space-y-1.5">
+                    <Button
+                      className="w-full"
+                      size="lg"
+                      onClick={() => navigate(`/lessons/${nextLesson.id}`)}
+                    >
+                      <PlayCircle className="w-4 h-4" />
+                      {isCourseFinished
+                        ? 'Ôn tập lại từ bài đầu'
+                        : course.completedLessons > 0
+                        ? 'Học tiếp bài đang dở'
+                        : 'Bắt đầu học ngay'}
+                    </Button>
+                    {currentTargetLesson && (
+                      <p className="text-[11px] text-center text-slate-500 line-clamp-1">
+                        Tiếp theo: <b>{currentTargetLesson.title}</b>
+                      </p>
+                    )}
+                  </div>
+                ) : (
+                  <p className="text-xs text-center text-slate-400">Khóa học đang cập nhật bài giảng</p>
+                )}
+              </>
             )}
           </div>
         </div>
@@ -191,7 +202,9 @@ export function CourseDetailPage() {
 
               <div className="divide-y divide-slate-100 dark:divide-slate-800">
                 {chapter.lessons.map((lesson) => {
-                  const isCurrentUpNext = user && currentTargetLesson?.id === lesson.id;
+                  const requiresEnrollment = !canAccessLessons;
+                  const blocked = requiresEnrollment || lesson.isLocked;
+                  const isCurrentUpNext = canAccessLessons && currentTargetLesson?.id === lesson.id;
                   return (
                     <div
                       key={lesson.id}
@@ -205,6 +218,8 @@ export function CourseDetailPage() {
                       <div className="flex items-center gap-3">
                         {lesson.isCompleted ? (
                           <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+                        ) : requiresEnrollment ? (
+                          <Lock className="w-5 h-5 text-slate-400 dark:text-slate-500 shrink-0" />
                         ) : lesson.isLocked ? (
                           <Lock className="w-5 h-5 text-amber-500 shrink-0" />
                         ) : (
@@ -219,7 +234,11 @@ export function CourseDetailPage() {
                         )}
                         <div>
                           <div className="flex flex-wrap items-center gap-2">
-                            {lesson.isLocked ? (
+                            {requiresEnrollment ? (
+                              <span className="text-sm font-medium text-slate-600 dark:text-slate-300">
+                                {lesson.title}
+                              </span>
+                            ) : lesson.isLocked ? (
                               <span className="text-sm font-medium text-slate-400 dark:text-slate-500">
                                 {lesson.title} (Hoàn thành bài trước để mở khóa)
                               </span>
@@ -243,7 +262,7 @@ export function CourseDetailPage() {
                                 <Video className="w-3 h-3" /> Video bài giảng
                               </span>
                             )}
-                            {lesson.problemCode && !lesson.isLocked && (
+                            {lesson.problemCode && !blocked && (
                               <Link
                                 to={`/problems/${lesson.problemCode}?lesson=${lesson.id}`}
                                 className="inline-flex items-center gap-1 text-[11px] font-medium text-indigo-600 dark:text-indigo-400 hover:underline"
@@ -251,12 +270,22 @@ export function CourseDetailPage() {
                                 <Code2 className="w-3 h-3" /> Bài tập: {lesson.problemCode}
                               </Link>
                             )}
+                            {lesson.problemCode && requiresEnrollment && (
+                              <span className="inline-flex items-center gap-1 text-[11px] font-medium text-slate-400 dark:text-slate-500">
+                                <Code2 className="w-3 h-3" /> Bài tập: {lesson.problemCode}
+                              </span>
+                            )}
                           </div>
                         </div>
                       </div>
 
                       <div className="flex items-center gap-2 self-end sm:self-center">
-                        {lesson.isLocked ? (
+                        {requiresEnrollment ? (
+                          <Button variant="outline" size="sm" disabled>
+                            <Lock className="w-3.5 h-3.5" />
+                            {user ? 'Cần đăng ký' : 'Đăng nhập để học'}
+                          </Button>
+                        ) : lesson.isLocked ? (
                           <Button variant="outline" size="sm" disabled>
                             <Lock className="w-3.5 h-3.5" />
                             Đang khóa

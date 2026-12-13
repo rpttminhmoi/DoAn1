@@ -41,6 +41,8 @@ public class LessonService(IAppDbContext db, ICurrentUser currentUser)
         var canEdit = lesson is not null && currentUser.CanEdit(lesson.CourseOwnerId);
         if (lesson is null || (lesson.CourseStatus != CourseStatus.Published && !canEdit))
             throw new NotFoundException(ErrorMessages.LessonNotFound);
+        if (!canEdit && !await db.Enrollments.AnyAsync(e => e.UserId == userId && e.CourseId == lesson.CourseId, ct))
+            throw new ForbiddenException(ErrorMessages.CourseNotEnrolled);
 
         var outline = await CourseOutline.GetLessonsAsync(db, lesson.CourseId, ct);
         var completed = await CourseOutline.GetCompletedLessonIdsAsync(db, userId, outline, ct);
@@ -93,6 +95,8 @@ public class LessonService(IAppDbContext db, ICurrentUser currentUser)
         var canEdit = lesson is not null && currentUser.CanEdit(lesson.OwnerId);
         if (lesson is null || (lesson.Status != CourseStatus.Published && !canEdit))
             throw new NotFoundException(ErrorMessages.LessonNotFound);
+        if (!canEdit && !await db.Enrollments.AnyAsync(e => e.UserId == userId && e.CourseId == lesson.CourseId, ct))
+            throw new ForbiddenException(ErrorMessages.CourseNotEnrolled);
 
         if (lesson.SequentialLock && !canEdit)
         {
