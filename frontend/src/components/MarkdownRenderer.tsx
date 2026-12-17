@@ -37,7 +37,7 @@ function PreWithCopy({
   );
 }
 
-export function MarkdownRenderer({
+export const MarkdownRenderer = React.memo(function MarkdownRenderer({
   content,
   className,
   disableCodeCopy = false,
@@ -64,4 +64,4 @@ export function MarkdownRenderer({
       </ReactMarkdown>
     </div>
   );
-}
+});
